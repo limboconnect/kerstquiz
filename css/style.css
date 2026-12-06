@@ -406,3 +406,5 @@ body.tv.hurry::after { content: ""; position: fixed; inset: 0; pointer-events: n
 .playing .eq i { animation: eq .8s ease-in-out infinite alternate; }
 .eq i:nth-child(2n) { animation-delay: .2s !important; } .eq i:nth-child(3n) { animation-delay: .45s !important; } .eq i:nth-child(5n) { animation-delay: .1s !important; }
 @keyframes eq { from { height: 15%; } to { height: 100%; } }
+
+.btn.danger-fill { background: #c0392b; border-color: #c0392b; color: #fff; }

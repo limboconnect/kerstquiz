@@ -59,6 +59,7 @@
           <button class="btn ghost" id="exp">Exporteren</button>
           <label class="btn ghost filebtn">Importeren<input id="imp" type="file" accept="application/json" hidden></label>
           <a class="btn ghost" href="host.html">Naar tv-scherm</a>
+          ${list.length ? '<button class="btn ghost danger" id="delall">Hele quiz wissen</button>' : ''}
           <button class="btn ghost" id="out">Uitloggen</button>
         </div></header>
       ${msg ? `<p class="note">${esc(msg)}</p>` : ''}
@@ -88,6 +89,7 @@
     </main>`;
     $('#new').onclick = () => { editing = blankQ(); renderForm(); };
     $('#packs').onclick = renderPacks;
+    $('#delall') && ($('#delall').onclick = renderDeleteAll);
     $('#wiz').onclick = () => KQWizard.open(app, {
       startPos: list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0,
       onDone: () => loadList(), onCancel: () => renderList()
@@ -330,6 +332,45 @@
     const { error } = await sb.storage.from(cfg.bucket).remove(['muziek/' + slot]);
     if (error) { $('#musstat').textContent = 'Verwijderen mislukt: ' + error.message; return; }
     loadList();
+  }
+
+  // ---------- Hele quiz wissen ----------
+  function renderDeleteAll(msg = '') {
+    const ownFiles = list.flatMap(q => [q.image_url, q.media_url]).filter(u => u && u.includes('/storage/v1/object/public/' + cfg.bucket + '/'));
+    app.innerHTML = `<main class="admin narrow">
+      <h1 class="title">Hele quiz wissen</h1>
+      <section class="card">
+        <p>Hiermee verwijder je <b>alle ${list.length} vragen</b>. Dit kan niet ongedaan worden gemaakt.</p>
+        <p class="muted small">Tip: klik eerst op <b>Exporteren</b> in het overzicht, dan heb je een reservekopie die je later weer kunt importeren.</p>
+        ${ownFiles.length ? `<label class="chk"><input type="checkbox" id="delfiles" checked> Ook de ${ownFiles.length} geüploade foto's, muziek en filmpjes verwijderen</label>` : ''}
+        <label>Typ <b>WISSEN</b> om te bevestigen<input id="delword" autocomplete="off"></label>
+        ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
+        <div class="row wrap"><button class="btn big danger-fill" id="delgo">Alles verwijderen</button><button class="btn ghost" id="delcancel">Annuleren</button></div>
+        <p id="delstat" class="muted small"></p>
+      </section>
+    </main>`;
+    $('#delcancel').onclick = () => renderList();
+    $('#delgo').onclick = async () => {
+      if ($('#delword').value.trim().toUpperCase() !== 'WISSEN') return renderDeleteAll('Typ WISSEN om te bevestigen.');
+      $('#delgo').disabled = true;
+      const stat = $('#delstat');
+      stat.textContent = 'Vragen verwijderen…';
+      const ids = list.map(q => q.id);
+      for (let i = 0; i < ids.length; i += 100) {
+        const { error } = await sb.from('questions').delete().in('id', ids.slice(i, i + 100));
+        if (error) return renderDeleteAll('Verwijderen mislukt: ' + error.message);
+      }
+      let note = `${ids.length} vragen verwijderd.`;
+      if ($('#delfiles')?.checked && ownFiles.length) {
+        stat.textContent = 'Bestanden verwijderen…';
+        const marker = '/storage/v1/object/public/' + cfg.bucket + '/';
+        const paths = [...new Set(ownFiles.map(u => decodeURIComponent(u.split(marker)[1].split('?')[0])))];
+        const { error } = await sb.storage.from(cfg.bucket).remove(paths);
+        note += error ? ' Bestanden konden niet worden verwijderd: ' + error.message : ` ${paths.length} bestanden verwijderd.`;
+      }
+      await loadList();
+      renderList(note);
+    };
   }
 
   // ---------- Vragenpakketten ----------
