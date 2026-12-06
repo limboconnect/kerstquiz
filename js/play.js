@@ -9,7 +9,8 @@
   let pin = (new URLSearchParams(location.search).get('pin') || localStorage.getItem('kq_pin') || '').replace(/\D/g, '');
 
   let ch = null, st = null, lastKey = '', answeredQi = -1, gotQi = -1, resendT = null, hostT = null;
-  let endsAt = 0, timerQi = -1, clock = null, joinSentAt = 0, kicked = false, wl = null;
+  let endsAt = 0, timerQi = -1, clock = null, joinSentAt = 0, kicked = false, wl = null, editing = false;
+  let myAvatar = localStorage.getItem('kq_avatar') || '';
 
   function send(event, payload) { if (ch) ch.send({ type: 'broadcast', event, payload }); }
   const me = () => (st?.players || []).find(p => p.id === pid);
@@ -44,8 +45,23 @@
       localStorage.setItem('kq_name', myName);
       Sound.init(); Sound.join();
       keepAwake();
-      connect();
+      openAvatar(() => connect());
     };
+  }
+
+  function openAvatar(next, cancel) {
+    editing = true;
+    document.body.className = 'phone joinbg';
+    AvatarEditor.open(app, {
+      name: myName, saved: myAvatar || null,
+      onDone: url => {
+        editing = false;
+        myAvatar = url;
+        try { localStorage.setItem('kq_avatar', url); } catch (e) { }
+        next();
+      },
+      onCancel: cancel ? () => { editing = false; cancel(); } : null
+    });
   }
 
   function connect() {
@@ -79,7 +95,7 @@
     if (s.phase === 'ended') { st = null; if (ch) { sb.removeChannel(ch); ch = null; } return renderJoin('Het spel is afgelopen. Bedankt voor het meespelen!'); }
     st = s;
     if (!me()) {
-      if (Date.now() - joinSentAt > 1500) { joinSentAt = Date.now(); send('join', { id: pid, name: myName }); }
+      if (Date.now() - joinSentAt > 1500) { joinSentAt = Date.now(); send('join', { id: pid, name: myName, avatar: myAvatar }); }
       app.innerHTML = `<main class="pcenter"><p class="muted">Aanmelden…</p></main>`;
       lastKey = '';
       return;
@@ -91,10 +107,11 @@
   // ---------- Weergave ----------
   function header() {
     const m = me();
-    return `<header class="pbar"><span class="pname">${esc(m?.name || myName)}</span><span class="pscore" id="pscore">${m?.score ?? 0}</span></header>`;
+    return `<header class="pbar"><span class="pname">${myAvatar ? `<img class="pav" src="${myAvatar}" alt="">` : ''}${esc(m?.name || myName)}</span><span class="pscore" id="pscore">${m?.score ?? 0}</span></header>`;
   }
 
   function render() {
+    if (editing) return;
     const s = st;
     const key = [s.phase, s.qi, answeredQi === s.qi].join('|');
     if (key === lastKey) { const el = $('#pscore'); if (el) el.textContent = me()?.score ?? 0; return; }
@@ -111,9 +128,15 @@
   }
 
   function vLobby() {
-    screen(`<h1 class="ptitle">Je doet mee!</h1>
-      <p>Zie je je naam op de tv?</p>
-      <p class="muted">Wacht tot de quizmaster begint.</p>`, 'pcenter');
+    screen(`${myAvatar ? `<img class="bigav" src="${myAvatar}" alt="Jouw avatar">` : ''}
+      <h1 class="ptitle">Je doet mee!</h1>
+      <p>Zie je jezelf op de tv?</p>
+      <p class="muted">Wacht tot de quizmaster begint.</p>
+      <button class="btn ghost" id="chav">Avatar wijzigen</button>`, 'pcenter');
+    $('#chav').onclick = () => openAvatar(() => {
+      send('join', { id: pid, name: myName, avatar: myAvatar });
+      lastKey = ''; render();
+    }, () => { lastKey = ''; render(); });
   }
 
   function vIntro() {

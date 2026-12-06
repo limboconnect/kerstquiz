@@ -79,13 +79,15 @@
     send('state', st);
   }
 
-  function onJoin({ id, name } = {}) {
+  function onJoin({ id, name, avatar } = {}) {
     name = String(name || '').trim().slice(0, 16);
     if (!id || !name) return;
+    const okAv = typeof avatar === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar) && avatar.length < 300000;
     if (S.players[id]) {
       S.players[id].name = uniqueName(name, id);
+      if (okAv && S.players[id].avatar !== avatar) { S.players[id].avatar = avatar; S.players[id].fresh = Date.now(); Sound.join(); }
     } else {
-      S.players[id] = { id, name: uniqueName(name, id), score: 0, streak: 0, last: 0 };
+      S.players[id] = { id, name: uniqueName(name, id), score: 0, streak: 0, last: 0, avatar: okAv ? avatar : null, fresh: Date.now() };
       Sound.join();
     }
     save();
@@ -390,6 +392,14 @@
     check: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>'
   };
 
+  const AVC = ['#c0392b', '#1e7a46', '#9a6200', '#2b62b8', '#8e44ad', '#d35400'];
+  function av(id, cls = '') {
+    const p = S.players[id];
+    if (!p) return '';
+    if (p.avatar) return `<img class="av ${cls}" src="${p.avatar}" alt="">`;
+    return `<span class="av ini ${cls}" style="background:${AVC[(p.name.charCodeAt(0) || 0) % AVC.length]}">${esc((p.name[0] || '?').toUpperCase())}</span>`;
+  }
+
   function topbar(left) {
     return `<header class="tvbar">
       <div class="tvleft">${left}</div>
@@ -500,7 +510,7 @@
           ${S.demo ? '<p class="muted small">Voorbeeldvragen actief</p>' : ''}
         </div>
       </section>
-      <section class="chips">${list.length ? list.map(p => `<button class="chip" data-kick="${esc(p.id)}" title="Klik om te verwijderen">${esc(p.name)}</button>`).join('') : '<p class="muted">Wachten op spelers…</p>'}</section>
+      <section class="chips">${list.length ? list.map((p, i) => `<button class="pcard ${Date.now() - (p.fresh || 0) < 2500 ? 'fresh' : ''}" style="--tilt:${((i * 37) % 9) - 4}deg" data-kick="${esc(p.id)}" title="Klik om te verwijderen">${av(p.id)}<span>${esc(p.name)}</span></button>`).join('') : '<p class="muted">Wachten op spelers…</p>'}</section>
       <footer class="tvfoot"><span class="count">${list.length} ${list.length === 1 ? 'speler' : 'spelers'}</span>
         <button class="btn big" data-act="primary" ${list.length ? '' : 'disabled'}>Start quiz</button></footer>
     </main>`;
@@ -573,7 +583,7 @@
         <div class="answered"><span id="answered">${Object.keys(S.answers).length}</span><small>antwoorden</small></div>
       </div>
       ${body}
-      <footer class="tvfoot"><div class="who">${players().map(p => `<span class="wchip ${S.answers[p.id] ? 'on' : ''}" data-who="${esc(p.id)}">${esc(p.name)}</span>`).join('')}</div>
+      <footer class="tvfoot"><div class="who">${players().map(p => `<span class="wchip ${S.answers[p.id] ? 'on' : ''}" data-who="${esc(p.id)}">${av(p.id, 'sm')}${esc(p.name)}</span>`).join('')}</div>
         <button class="btn ghost" data-act="reveal">Tijd stoppen</button></footer>
     </main>`;
     bindCommon();
@@ -637,7 +647,7 @@
       <h1 class="title">Tussenstand</h1>
       ${newLeader ? `<div class="banner">Nieuwe koploper: <b>${esc(leader.name)}</b></div>` : gap > 0 && gap < 400 && all.length > 1 ? `<div class="banner calm">Het is spannend: nog maar <b>${gap}</b> punten verschil!</div>` : ''}
       <ol class="board">${r.map((p, i) => `<li data-id="${esc(p.id)}" data-old="${Math.min(prev[p.id] || p.rank, r.length + 1)}">
-        <span class="rank">${p.rank}</span><span class="name">${esc(p.name)}${move(p)}${(S.players[p.id]?.streak || 0) >= 2 ? `<small class="streak">reeks van ${S.players[p.id].streak} goed</small>` : ''}</span>
+        <span class="rank">${p.rank}</span><span class="name">${av(p.id, 'md')}<span class="nm">${esc(p.name)}${move(p)}${(S.players[p.id]?.streak || 0) >= 2 ? `<small class="streak">reeks van ${S.players[p.id].streak} goed</small>` : ''}</span></span>
         <span class="delta">${p.last ? '+' + p.last : ''}</span><span class="score" data-from="${prevScores[p.id] ?? p.score}" data-to="${p.score}">${prevScores[p.id] ?? p.score}</span></li>`).join('')}</ol>
       <footer class="tvfoot"><span></span><button class="btn big" data-act="primary">${last ? 'Naar de uitslag' : 'Volgende vraag'}</button></footer>
     </main>`;
@@ -665,7 +675,7 @@
   function renderPodium() {
     const r = ranks();
     const spot = (p, place, delay) => p ? `<div class="pod p${place}" style="animation-delay:${delay}s">
-        <div class="pname">${esc(p.name)}</div><div class="pscore">${p.score}</div>
+        ${av(p.id, 'big')}<div class="pname">${esc(p.name)}</div><div class="pscore">${p.score}</div>
         <div class="block"><span>${place}</span></div></div>` : `<div class="pod p${place} emptyspot"></div>`;
     app.innerHTML = `<main class="screen podium">
       ${topbar('<span class="brand">Kerstquiz <small>Villa Lemmens</small></span>')}
