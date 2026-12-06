@@ -101,6 +101,37 @@ window.KQPacks = (() => {
     ]
   };
 
+  // ---------- Muziekpakket: fragmenten van YouTube (gecontroleerd: mogen buiten YouTube spelen) ----------
+  const SONGS = [
+    ['Wham!', 'Last Christmas', 1984, 'E8gmARGvPlI'],
+    ['Mariah Carey', 'All I Want for Christmas Is You', 1994, 'yXQViqx6GMY'],
+    ['Band Aid', "Do They Know It's Christmas?", 1984, 'RH-xd5bPKTA'],
+    ['Chris Rea', 'Driving Home for Christmas', null, 'uSjq7x67kzM'],
+    ["Shakin' Stevens", 'Merry Christmas Everyone', 1985, 'N-PyWfVkjZc'],
+    ['José Feliciano', 'Feliz Navidad', 1970, 'N8NcQzMQN_U'],
+    ['Brenda Lee', "Rockin' Around the Christmas Tree", 1958, 'TFsZy9t-qDc'],
+    ['Bobby Helms', 'Jingle Bell Rock', 1957, 'ZnDmmiiFSUU'],
+    ['Wizzard', 'I Wish It Could Be Christmas Everyday', 1973, 'IJPc7esgvsA'],
+    ['Slade', 'Merry Xmas Everybody', 1973, 'PTslBTBl1X8'],
+    ['Ariana Grande', 'Santa Tell Me', 2014, 'nlR0MkrRklg'],
+    ['John Lennon & Yoko Ono', 'Happy Xmas (War Is Over)', 1971, '8JhBG5UyYP8'],
+    ['The Pogues & Kirsty MacColl', 'Fairytale of New York', 1987, 'j9jbdgZidu8'],
+    ['Paul McCartney', 'Wonderful Christmastime', 1979, '94Ye-3C1FC8'],
+    ['Justin Bieber', 'Mistletoe', 2011, 'LUjn3RpkcKY'],
+    ['Kelly Clarkson', 'Underneath the Tree', 2013, 'EM2Fnp_qnE8'],
+    ['Michael Bublé', "It's Beginning to Look a Lot Like Christmas", null, 'QJ5DOWPGxwg'],
+    ['Elvis Presley', 'Blue Christmas', 1957, 'B6WnnZRSKYs']
+  ];
+  PACKS['Muziek (YouTube)'] = SONGS.map(([artist, song, year, id], i) => {
+    const others = SONGS.filter((_, j) => j !== i);
+    const pick = (k, n) => [1, 4, 9].map(d => others[(i * 7 + d) % others.length][k]).filter((v, x, a) => a.indexOf(v) === x).slice(0, n);
+    const video = { video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 40, video_end: 60 };
+    const kind = year ? i % 3 : 0;
+    if (kind === 0) return { ...q('Wie zingt dit?', artist, ...pick(0, 3)), ...video };
+    if (kind === 1) return { ...q('Hoe heet dit nummer?', song, ...pick(1, 3)), ...video };
+    return { ...num(`Uit welk jaar komt "${song}" van ${artist}?`, year, year - 12 - (i % 5), Math.min(2026, year + 9 + (i % 4)), 2), ...video };
+  });
+
   // Bij elke vraag een eigen illustratie (img/pack/*.svg), in dezelfde volgorde als hierboven
   const IMG = {"Verkeer": ["bebouwdekom", "snelweg", "kruispunt", "vraagbord", "glas", "glas", "fietstelefoon", "bordfiets", "band", "lesauto", "scooter", "haaientanden", "rotonde", "vraagbord", "stoplicht"], "Geschiedenis": ["muur", "maan", "raket", "vliegtuig", "kroon", "dijk", "zwaarden", "zeilschip", "mayflower", "fakkel", "napoleonhoed", "euro", "piramide", "titanic", "dagboek"], "Techniek": ["bliksem", "stopcontact", "sinus", "led", "lamp", "binair", "weerstand", "webglobe", "multimeter", "chip", "zonnepaneel", "omvormer", "smartphone", "meter", "atoom"], "Aardrijkskunde": ["kangoeroe", "berg", "nlkaart", "heuvel", "heuvel", "brug", "piramide", "esdoorn", "golven", "nlkaart", "globe", "rivier", "hangbrug", "globe", "kaartpin"], "Kerst": ["rendier", "kerstmuts", "boek", "noten", "huis", "microfoon", "stol", "kerstboom", "kerstboom", "kalender"], "Sport": ["voetbal", "fakkel", "medaille", "schoen", "tennisbal", "racket", "schaats", "racewagen", "golfvlag", "shuttle"]};
   Object.entries(PACKS).forEach(([k, list]) => list.forEach((item, i) => { if (IMG[k] && IMG[k][i]) item.image_url = 'img/pack/' + IMG[k][i] + '.svg'; }));

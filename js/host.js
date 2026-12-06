@@ -641,7 +641,7 @@
       <h1 class="qtext">${esc(q.text)}</h1>
       <div class="qmid">
         <div class="timer" id="timer"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44"/><circle class="ring" cx="50" cy="50" r="44" style="stroke-dashoffset:${276.5 * (1 - Math.max(0, S.qStart + S.qDur - Date.now()) / S.qDur)}"/></svg><b>${rem}</b></div>
-        ${q.image_url ? `<img class="qimg" src="${esc(q.image_url)}" alt="">` : ytId(q.video_url) ? `<img class="qimg" src="https://i.ytimg.com/vi/${ytId(q.video_url)}/hqdefault.jpg" alt="">` : '<div class="qimg empty"></div>'}
+        ${q.image_url ? `<img class="qimg" src="${esc(q.image_url)}" alt="">` : (ytId(q.video_url) || q.media_url) ? `<img class="qimg" src="img/pack/noten.svg" alt="">` : '<div class="qimg empty"></div>'}
         <div class="answered"><span id="answered">${Object.keys(S.answers).length}</span><small>antwoorden</small></div>
       </div>
       ${body}
