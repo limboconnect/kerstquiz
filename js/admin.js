@@ -227,8 +227,9 @@
       const kept = raw.filter(x => x.a);
       q.answers = kept.map(x => x.a);
       q.correct = kept.map((x, i) => x.c ? i : -1).filter(i => i >= 0);
-      if (q.answers.length < 4) q._raw = raw;
+      q._raw = raw;
     } else if (q.type === 'truefalse') {
+      delete q._raw;
       q.answers = ['Waar', 'Niet waar'];
       q.correct = [Number((f.querySelector('input[name=tf]:checked') || {}).value || 0)];
     } else if (q.type === 'slider') {

@@ -440,3 +440,17 @@ canvas.qimg.pixel { border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.4);
 .pollbtns { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .pbtn.plist { min-height: 58px; background: var(--panel); border: 2px solid var(--line); flex-direction: row; font-size: 1.15em; }
 .pbtn.plist:active { background: var(--gold); color: #1a1406; }
+
+/* formulier op smalle schermen */
+fieldset { min-width: 0; }
+.admin, .admin * { box-sizing: border-box; }
+.admin input, .admin select, .admin textarea { max-width: 100%; }
+.ansrow { flex-wrap: nowrap; }
+.ansrow input:not([type]) { width: 0; }
+.ansrow .chk { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 480px) {
+  .admin { padding: 20px 12px 48px; }
+  .card { padding: 16px; }
+  .ansrow { gap: 8px; }
+  .ansrow .shape { width: 34px; height: 34px; }
+}
