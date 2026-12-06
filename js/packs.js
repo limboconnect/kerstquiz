@@ -150,6 +150,15 @@ window.KQPacks = (() => {
     { ...q('Wie zei dit in Berlijn?', 'John F. Kennedy', 'Ronald Reagan', 'Richard Nixon', 'Willy Brandt'), ...yt('2Ha9GJwlus8', 0, 20) }
   ];
 
+  // ---------- Familie-polls: stemmen op elkaar, geen punten ----------
+  const poll = text => ({ type: 'poll', text, answers: [], correct: [], effect: 'players', points: 'none', time_limit: 20 });
+  PACKS['Familie-polls'] = [
+    'Wie is de grootste snoeper?', 'Wie valt als eerste in slaap op de bank?', 'Wie zingt het hardst mee met kerstliedjes?',
+    'Wie is het vaakst te laat?', 'Wie kan het best koken?', 'Wie zit het meest op zijn of haar telefoon?',
+    'Wie zou de beste Kerstman zijn?', 'Wie danst het gekst op een feestje?', 'Wie vertelt de slechtste grappen?',
+    'Wie eet het meest van het kerstdiner?', 'Wie heeft het eerst al zijn cadeautjes uitgepakt?', 'Wie wint deze quiz volgens jou?'
+  ].map(poll);
+
   // ---------- Kunstwerken: publiek domein, afbeeldingen via Wikimedia Commons ----------
   const WM = f => ({ image_url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/' + f + '/1280px-' + f.split('/').pop() });
   const WHO = 'Wie schilderde dit?';

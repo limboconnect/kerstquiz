@@ -163,11 +163,14 @@
   function vQuestion() {
     const q = st.q;
     if (answeredQi === st.qi) {
+      if (q.type === 'poll') { screen(`<h1 class="ptitle">Gestemd!</h1><p class="muted">Benieuwd wat de rest vindt…</p>`, 'pcenter'); return; }
       screen(`<h1 class="ptitle">Antwoord verstuurd!</h1><p class="muted">Spannend… even wachten op de rest.</p>`, 'pcenter');
       return;
     }
     let ui;
-    if (q.type === 'quiz' || q.type === 'truefalse') {
+    if (q.type === 'poll' && q.effect === 'players') {
+      ui = `<div class="pollbtns">${q.answers.map((a, i) => `<button class="pbtn plist" data-a="${i}">${esc(a)}</button>`).join('')}</div>`;
+    } else if (q.type === 'quiz' || q.type === 'truefalse' || q.type === 'poll') {
       ui = `<div class="pbtns n${q.answers.length}">${q.answers.map((a, i) =>
         `<button class="pbtn" data-a="${i}" style="background:${SHAPES[i].color}">${shapeSvg(i, 48)}<span>${esc(a)}</span></button>`).join('')}</div>`;
     } else if (q.type === 'slider') {
@@ -222,6 +225,16 @@
 
   function vReveal() {
     const r = st.results?.[pid];
+    if (st.q?.type === 'poll') {
+      const counts = st.q.answers.map((_, i) => Object.values(st.results || {}).filter(x => x.answered && Number(x.value) === i).length);
+      const max = Math.max(0, ...counts);
+      const winners = max ? st.q.answers.filter((_, i) => counts[i] === max) : [];
+      const meWin = st.q.effect === 'players' && winners.includes(me()?.name);
+      screen(`<p class="muted">Familie-poll</p><h1 class="ptitle">${meWin ? 'Jij bent gekozen!' : winners.length ? esc(winners.join(' & ')) : 'Geen stemmen'}</h1>
+        <p class="psub">${max ? `${max} ${max === 1 ? 'stem' : 'stemmen'}` : ''}</p><p class="muted">Kijk op de tv voor de uitslag.</p>`, `pcenter result ${meWin ? 'good' : ''}`);
+      if (meWin) navigator.vibrate?.([60, 40, 60]);
+      return;
+    }
     let cls, title, sub;
     if (!r || !r.answered) { cls = 'late'; title = 'Te laat!'; sub = 'Geen antwoord gegeven'; }
     else if (r.correct) { cls = 'good'; title = 'Goed!'; sub = st.q.points === 'none' ? 'Oefenvraag, geen punten' : `+${r.points + r.bonus} punten`; }

@@ -244,6 +244,7 @@ window.KQWizard = (() => {
           <div class="grid3">
             <label>Tijd per vraag<select id="wtime">${[10, 15, 20, 30, 45].map(t => `<option ${t === 20 ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
             <label class="chk"><input type="checkbox" id="wshuffle" checked> Vragen door elkaar husselen</label>
+            <label class="chk"><input type="checkbox" id="wpixel" checked> "Wie staat erop?"-foto's beginnen wazig</label>
           </div>
           ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
           <button class="btn big" id="wsave">${active} vragen toevoegen</button>
@@ -329,11 +330,12 @@ window.KQWizard = (() => {
     }
 
     async function save() {
-      const time = Number($('#wtime').value), doShuffle = $('#wshuffle').checked;
+      const time = Number($('#wtime').value), doShuffle = $('#wshuffle').checked, doPixel = $('#wpixel').checked;
       let todo = items.filter(it => !it.skip);
       if (!todo.length) return stepTwo('Er staan geen vragen aan.');
       let rows;
       try { rows = todo.map(it => ({ it, row: buildRow(it, items, time) })); } catch (e) { return stepTwo(e.message); }
+      if (doPixel) rows.forEach(r => { if (r.it.src === 'foto' && r.it.kind === 'wie') r.row.effect = 'pixel'; });
       if (doShuffle) rows = shuffle(rows);
       const btn = $('#wsave'), prog = $('#wprog');
       btn.disabled = true;

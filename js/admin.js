@@ -118,6 +118,15 @@
           <input name="a${i}" maxlength="60" value="${esc(a)}" placeholder="Antwoord ${i + 1}${i > 1 ? ' (optioneel)' : ''}" aria-label="Antwoord ${i + 1}">
           <label class="chk"><input type="checkbox" name="c${i}" ${q.correct.map(Number).includes(i) ? 'checked' : ''}> Goed</label>
         </div>`).join('')}</fieldset>`;
+    } else if (q.type === 'poll') {
+      const own = q.effect !== 'players';
+      const ans = [...(q.answers || []), '', '', '', ''].slice(0, 4);
+      specific = `<fieldset><legend>Waarop wordt gestemd?</legend>
+        <label class="chk"><input type="radio" name="pollkind" value="players" ${own ? '' : 'checked'}> Op een van de spelers (bijv. "Wie is de grootste snoeper?")</label>
+        <label class="chk"><input type="radio" name="pollkind" value="own" ${own ? 'checked' : ''}> Eigen keuzes</label>
+        ${own ? ans.map((a, i) => `<div class="ansrow"><span class="shape" style="background:${SHAPES[i].color}">${shapeSvg(i, 22)}</span>
+          <input name="a${i}" maxlength="60" value="${esc(a)}" placeholder="Keuze ${i + 1}${i > 1 ? ' (optioneel)' : ''}" aria-label="Keuze ${i + 1}"></div>`).join('') : ''}
+        <p class="muted small">Geen goed of fout en geen punten: de uitslag verschijnt als grafiek.</p></fieldset>`;
     } else if (q.type === 'truefalse') {
       const c = Number(q.correct[0] ?? 0);
       specific = `<fieldset><legend>Wat is goed?</legend>
@@ -147,6 +156,7 @@
             : `<label class="btn ghost filebtn">Foto toevoegen<input id="img" type="file" accept="image/*" hidden></label>`}
           <span id="imgstat" class="muted small"></span>
         </div>
+        ${q.image_url && q.type !== 'poll' ? `<label class="chk"><input type="checkbox" name="pixel" ${q.effect === 'pixel' ? 'checked' : ''}> Wazige foto: begint gepixeld en wordt langzaam scherp</label>` : ''}
         ${q.media_url ? `<fieldset><legend>Eigen ${q.media_type === 'video' ? 'filmpje' : 'muziek'}</legend>
           ${q.media_type === 'video' ? `<video src="${esc(q.media_url)}" controls preload="metadata" style="max-width:100%;border-radius:12px"></video>` : `<audio src="${esc(q.media_url)}" controls preload="none"></audio>`}
           <p class="muted small">Het fragment loopt van de begin- tot de eindtijd hieronder.</p>
@@ -180,9 +190,11 @@
       if (t === 'truefalse') { editing.answers = ['Waar', 'Niet waar']; editing.correct = [0]; }
       if (t === 'slider') { editing.correct = []; }
       if (t === 'type') { editing.correct = []; }
+      if (t === 'poll') { editing.answers = []; editing.correct = []; editing.effect = 'players'; editing.points = 'none'; }
       renderForm();
     };
     f.onsubmit = e => { e.preventDefault(); saveQ(); };
+    $$('input[name=pollkind]', f).forEach(r => r.onchange = () => { readForm(); editing.effect = r.value === 'players' ? 'players' : 'own'; if (r.value === 'own' && !editing.answers.length) editing.answers = ['', '']; renderForm(); });
     $('#cancel').onclick = () => { editing = null; renderList(); };
     $('#rmmedia') && ($('#rmmedia').onclick = () => { readForm(); editing.media_url = null; editing.media_type = null; renderForm(); });
     $('#rmimg') && ($('#rmimg').onclick = () => { readForm(); editing.image_url = null; renderForm(); });
@@ -203,7 +215,14 @@
     q.video_end = toSec(f.vend.value);
     // tijd uit de link (&t=83 of ?t=1m23s) als begin gebruiken
     if (q.video_start == null) { const t = q.video_url.match(/[?&](?:t|start)=(\d+)m?(\d+)?s?/); if (t) q.video_start = t[2] ? Number(t[1]) * 60 + Number(t[2]) : Number(t[1]); }
-    if (q.type === 'quiz') {
+    if (q.type !== 'poll') q.effect = f.pixel?.checked && q.image_url ? 'pixel' : null;
+    if (q.type === 'poll') {
+      const kind = (f.querySelector('input[name=pollkind]:checked') || {}).value || 'players';
+      q.effect = kind === 'players' ? 'players' : null;
+      q.correct = [];
+      if (kind === 'own' && f.a0) q.answers = [0, 1, 2, 3].map(i => f['a' + i].value.trim()).filter(Boolean);
+      else if (kind === 'players') q.answers = [];
+    } else if (q.type === 'quiz') {
       const raw = [0, 1, 2, 3].map(i => ({ a: f['a' + i].value.trim(), c: f['c' + i].checked }));
       const kept = raw.filter(x => x.a);
       q.answers = kept.map(x => x.a);
@@ -238,12 +257,14 @@
       if (q.correct[0] < q.slider_min || q.correct[0] > q.slider_max) return 'Het goede antwoord moet tussen minimum en maximum liggen.';
     }
     if (q.type === 'type' && !q.correct.length) return 'Vul minimaal één goed antwoord in.';
+    if (q.type === 'poll' && q.effect !== 'players' && q.answers.length < 2) return 'Vul minimaal 2 keuzes in.';
     return '';
   }
 
   function toRow(q) {
     return { type: q.type, text: q.text, round: q.round || '', image_url: q.image_url || null,
-      answers: q.type === 'quiz' || q.type === 'truefalse' ? q.answers : [], correct: q.correct,
+      answers: q.type === 'quiz' || q.type === 'truefalse' || (q.type === 'poll' && q.effect !== 'players') ? q.answers : [], correct: q.type === 'poll' ? [] : q.correct,
+      effect: q.effect === 'pixel' || q.effect === 'players' ? q.effect : null,
       slider_min: q.type === 'slider' ? q.slider_min : null, slider_max: q.type === 'slider' ? q.slider_max : null,
       slider_step: q.type === 'slider' ? q.slider_step : null, margin: q.type === 'slider' ? q.margin : 0,
       time_limit: q.time_limit, points: q.points,

@@ -59,7 +59,7 @@
   function publicQ(q) {
     return { type: q.type, text: q.text, image_url: q.image_url || null, answers: q.answers,
       slider_min: q.slider_min, slider_max: q.slider_max, slider_step: q.slider_step,
-      time_limit: q.time_limit, points: q.points, round: q.round || '', media_type: q.media_type || (q.video_url ? 'video' : null) };
+      time_limit: q.time_limit, points: q.points, round: q.round || '', media_type: q.media_type || (q.video_url ? 'video' : null), effect: q.effect || null };
   }
   function sendState() {
     const st = { phase: S.phase, pin: S.pin, qi: S.qi, total: S.questions.length,
@@ -159,6 +159,11 @@
   }
 
   function startIntro() {
+    const cq = cur();
+    if (cq.type === 'poll' && cq.effect === 'players') {
+      const ps = players();
+      cq.answers = ps.map(p => p.name); cq.pollIds = ps.map(p => p.id);
+    }
     S.phase = 'intro';
     save();
     Sound.stopLoop();
@@ -401,6 +406,12 @@
     let nCorrect = 0, nAns = 0;
     for (const p of players()) {
       const a = S.answers[p.id];
+      if (q.type === 'poll') {
+        if (a) nAns++;
+        p.last = 0;
+        res[p.id] = { answered: !!a, correct: false, points: 0, bonus: 0, streak: p.streak || 0, value: a ? a.value : null, poll: true };
+        continue;
+      }
       const ev = evaluate(q, a);
       let pts = 0, bonus = 0;
       if (a) nAns++;
@@ -465,7 +476,7 @@
     if (S.phase === 'lobby' && players().length) { Sound.hohoho(); nextQuestion(); }
     else if (S.phase === 'question') reveal();
     else if (S.phase === 'video') videoDone();
-    else if (S.phase === 'reveal') scoreboard();
+    else if (S.phase === 'reveal') { if (cur().type === 'poll') nextQuestion(); else scoreboard(); }
     else if (S.phase === 'scoreboard') nextQuestion();
   }
 
@@ -647,7 +658,7 @@
 
   function qHeader() {
     const q = cur();
-    return `${q.round ? esc(q.round) + ' · ' : ''}Vraag ${S.qi + 1} van ${S.questions.length}${q.points === 'double' ? ' · <b class="gold">Dubbele punten</b>' : ''}${q.points === 'none' ? ' · Oefenvraag' : ''}`;
+    return `${q.round ? esc(q.round) + ' · ' : ''}Vraag ${S.qi + 1} van ${S.questions.length}${q.points === 'double' ? ' · <b class="gold">Dubbele punten</b>' : ''}${q.points === 'none' && q.type !== 'poll' ? ' · Oefenvraag' : ''}${q.type === 'poll' ? ' · <b class="gold">Familie-poll</b>' : ''}`;
   }
 
   function renderIntro() {
@@ -684,7 +695,7 @@
       ${topbar(qHeader())}
       <h1 class="qtext small">${esc(q.text)}</h1>
       ${q.type === 'quiz' || q.type === 'truefalse' ? `<div class="shake">${tiles(q, 'question')}</div>` : ''}
-      <div class="suspense-msg"><span>${n === players().length ? 'Iedereen heeft geantwoord' : 'De tijd is om'}</span><b>Wat is het goede antwoord?</b></div>
+      <div class="suspense-msg"><span>${n === players().length ? 'Iedereen heeft geantwoord' : 'De tijd is om'}</span><b>${q.type === 'poll' ? 'Wat vindt de familie?' : 'Wat is het goede antwoord?'}</b></div>
     </main>`;
     bindCommon();
   }
@@ -700,7 +711,9 @@
   function renderQuestion() {
     const q = cur();
     let body;
-    if (q.type === 'quiz' || q.type === 'truefalse') body = tiles(q, 'question');
+    if (q.type === 'poll' && q.effect === 'players') body = `<div class="pollnames">${(q.pollIds || []).map((id, i) => `<div class="pollname">${av(id, 'md')}<span>${esc(q.answers[i])}</span></div>`).join('')}</div><p class="hint">Stem op je telefoon! Er zijn geen punten te verdienen.</p>`;
+    else if (q.type === 'poll') body = tiles(q, 'question') + '<p class="hint small">Familie-poll: geen goed of fout, geen punten.</p>';
+    else if (q.type === 'quiz' || q.type === 'truefalse') body = tiles(q, 'question');
     else if (q.type === 'slider') body = `<p class="hint">Kies een getal tussen <b>${q.slider_min}</b> en <b>${q.slider_max}</b> op je telefoon</p>`;
     else body = `<p class="hint">Typ je antwoord op je telefoon</p>`;
     const rem = Math.max(0, Math.ceil((S.qStart + S.qDur - Date.now()) / 1000));
@@ -709,7 +722,7 @@
       <h1 class="qtext">${esc(q.text)}</h1>
       <div class="qmid">
         <div class="timer" id="timer"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44"/><circle class="ring" cx="50" cy="50" r="44" style="stroke-dashoffset:${276.5 * (1 - Math.max(0, S.qStart + S.qDur - Date.now()) / S.qDur)}"/></svg><b>${rem}</b></div>
-        ${q.image_url ? `<img class="qimg" src="${esc(q.image_url)}" alt="">` : (ytId(q.video_url) || q.media_url) ? `<img class="qimg" src="img/pack/noten.svg" alt="">` : '<div class="qimg empty"></div>'}
+        ${q.image_url && q.effect === 'pixel' ? `<canvas class="qimg pixel" id="pix" aria-label="Wazige foto die langzaam scherper wordt"></canvas>` : q.image_url ? `<img class="qimg" src="${esc(q.image_url)}" alt="">` : (ytId(q.video_url) || q.media_url) ? `<img class="qimg" src="img/pack/noten.svg" alt="">` : '<div class="qimg empty"></div>'}
         <div class="answered"><span id="answered">${Object.keys(S.answers).length}</span><small>antwoorden</small></div>
       </div>
       ${body}
@@ -717,6 +730,39 @@
         <button class="btn ghost" data-act="reveal">Tijd stoppen</button></footer>
     </main>`;
     bindCommon();
+    if (q.image_url && q.effect === 'pixel') startPixel(q.image_url);
+  }
+
+  // Foto begint grof gepixeld en wordt in ~85% van de tijd scherp
+  let pixRaf = null;
+  function startPixel(url) {
+    cancelAnimationFrame(pixRaf);
+    const cv = $('#pix'); if (!cv) return;
+    const img = new Image();
+    img.onload = () => {
+      const maxH = window.innerHeight * 0.36, maxW = window.innerWidth * 0.6;
+      const k = Math.min(maxW / img.width, maxH / img.height);
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      const ctx = cv.getContext('2d'), off = document.createElement('canvas'), o = off.getContext('2d');
+      let lastBlocks = -1;
+      const draw = () => {
+        if (!document.body.contains(cv)) return;
+        const prog = S.phase === 'question' ? Math.min(1, (Date.now() - S.qStart) / (S.qDur * 0.85)) : 1;
+        const blocks = prog >= 1 ? 0 : Math.round(6 + Math.pow(prog, 2.2) * 120);
+        if (blocks !== lastBlocks) {
+          lastBlocks = blocks;
+          if (!blocks) { ctx.imageSmoothingEnabled = true; ctx.drawImage(img, 0, 0, cv.width, cv.height); }
+          else {
+            off.width = blocks; off.height = Math.max(1, Math.round(blocks * cv.height / cv.width));
+            o.drawImage(img, 0, 0, off.width, off.height);
+            ctx.imageSmoothingEnabled = false; ctx.drawImage(off, 0, 0, cv.width, cv.height);
+          }
+        }
+        if (blocks) pixRaf = requestAnimationFrame(draw);
+      };
+      draw();
+    };
+    img.src = url;
   }
 
   function renderReveal() {
@@ -724,7 +770,17 @@
     const res = S.results || {};
     const vals = Object.entries(res).filter(([, r]) => r.answered);
     let body = '';
-    if (q.type === 'quiz' || q.type === 'truefalse') {
+    if (q.type === 'poll') {
+      const opts = q.answers.map((a, i) => ({ a, i, id: q.pollIds ? q.pollIds[i] : null, n: vals.filter(([, r]) => Number(r.value) === i).length }))
+        .sort((x, y) => y.n - x.n);
+      const max = Math.max(1, ...opts.map(o => o.n));
+      const top = opts[0] && opts[0].n > 0 ? opts.filter(o => o.n === opts[0].n) : [];
+      body = `${top.length ? `<p class="pollwin">De familie heeft gesproken: <b>${top.map(o => esc(o.a)).join(' & ')}</b>!</p>` : '<p class="pollwin">Niemand heeft gestemd…</p>'}
+        <ol class="pollbars">${opts.slice(0, 8).map((o, k) => `<li class="${top.includes(o) ? 'win' : ''}">
+          <span class="pb-name">${o.id ? av(o.id, 'md') : `<span class="shape" style="background:${SHAPES[o.i % 4].color}">${shapeSvg(o.i % 4, 20)}</span>`}${esc(o.a)}</span>
+          <span class="pb-bar"><i style="width:${o.n / max * 100}%;animation-delay:${k * 0.12}s"></i></span><b>${o.n}</b></li>`).join('')}</ol>`;
+      setTimeout(() => { if (top.length) { Sound.wow(); } }, 600);
+    } else if (q.type === 'quiz' || q.type === 'truefalse') {
       const counts = q.answers.map((_, i) => vals.filter(([, r]) => Number(r.value) === i).length);
       const max = Math.max(1, ...counts);
       body = `<div class="dist">${q.answers.map((a, i) => {
@@ -756,9 +812,9 @@
     app.innerHTML = `<main class="screen reveal">
       ${topbar(qHeader())}
       <h1 class="qtext small">${esc(q.text)}</h1>
-      ${q.image_url && q.type !== 'quiz' && q.type !== 'truefalse' ? `<img class="qimg sm" src="${esc(q.image_url)}" alt="">` : ''}
+      ${q.image_url && (q.effect === 'pixel' || (q.type !== 'quiz' && q.type !== 'truefalse')) ? `<img class="qimg sm" src="${esc(q.image_url)}" alt="">` : ''}
       ${body}
-      <footer class="tvfoot"><span class="count">${nOk} van ${players().length} goed</span>
+      <footer class="tvfoot"><span class="count">${q.type === 'poll' ? `${vals.length} van ${players().length} gestemd` : `${nOk} van ${players().length} goed`}</span>
         <button class="btn big" data-act="primary">Volgende</button></footer>
     </main>`;
     bindCommon();

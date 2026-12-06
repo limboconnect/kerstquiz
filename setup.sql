@@ -57,3 +57,8 @@ alter table public.questions
 alter table public.questions
   add column if not exists media_url text,
   add column if not exists media_type text;
+
+-- Familie-polls en wazige foto's
+alter table public.questions add column if not exists effect text;
+alter table public.questions drop constraint if exists questions_type_check;
+alter table public.questions add constraint questions_type_check check (type in ('quiz', 'truefalse', 'slider', 'type', 'poll'));
