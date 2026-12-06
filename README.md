@@ -1,0 +1,99 @@
+# Kerstquiz
+
+Een eigen quiz in Kahoot-stijl voor de familieavond. Het tv-scherm leidt het spel, en iedereen speelt mee op de eigen telefoon (iPhone en Android, gewoon via de browser).
+
+| Pagina | Waarvoor |
+|---|---|
+| `host.html` | Tv-scherm (quizmaster): lobby met QR-code, vragen, uitslag, podium |
+| `play.html` | Telefoon van de spelers |
+| `admin.html` | Vragen en foto's beheren (inloggen vereist) |
+
+## 1. Supabase klaarzetten (eenmalig)
+
+1. Open je project **kerstquiz** → **SQL Editor** → **New query**.
+2. Plak de inhoud van `setup.sql` en klik op **Run**.
+3. Ga naar **Authentication → Users → Add user → Create new user**. Vul je e-mailadres en een wachtwoord in en vink **Auto Confirm User** aan. Met dit account log je in op `admin.html`.
+
+## 2. Online zetten op GitHub Pages
+
+1. Maak op GitHub een nieuwe **public** repo aan: `kerstquiz`.
+2. Kies **Add file → Upload files** en sleep alle bestanden en mappen erin (`index.html`, `host.html`, `play.html`, `admin.html`, `css/`, `js/`). Klik op **Commit changes**.
+3. Ga naar **Settings → Pages → Source: Deploy from a branch → main / (root) → Save**.
+4. Na een minuut of twee staat hij op: `https://limboconnect.github.io/kerstquiz/`
+
+## 3. Spelen
+
+1. Open op de tv (of laptop aan de tv) `…/kerstquiz/host.html`, zet het geluid aan en kies **Start nieuw spel**.
+2. Iedereen scant de QR-code of gaat naar `…/kerstquiz/play.html` en vult de PIN en een naam in.
+3. Klik op **Start quiz**. Bedienen kan met de knoppen of met de **spatiebalk** (volgende stap).
+4. Klik in de lobby op een naam om iemand te verwijderen.
+5. Is de tv-pagina per ongeluk ververst? Kies dan **Doorgaan**: de scores blijven bewaard.
+
+Zolang er nog geen eigen vragen zijn, speelt hij met 5 voorbeeldvragen. Zo kun je meteen testen.
+
+**Puntentelling:** maximaal 1000 punten per vraag, en hoe sneller je antwoordt, hoe meer punten (minimaal 500 als het goed is; bij getal raden minder naarmate je verder van het antwoord zit). Bij dubbele punten is dat 2×. Wie meerdere vragen op rij goed heeft, krijgt een reeksbonus van +100 per vraag (maximaal +500).
+
+**Soorten vragen:** meerkeuze (2–4 antwoorden, meerdere mogen goed zijn), waar/niet waar, getal raden (met marge) en antwoord typen (tikfouten worden vergeven). Bij elke soort kun je een foto toevoegen.
+
+**Let op:** een gratis Supabase-project wordt gepauzeerd na een week zonder activiteit. Open daarom een paar dagen voor kerst `admin.html` en speel een testrondje.
+
+## 4. Home Assistant (optioneel)
+
+Het tv-scherm stuurt events naar HA, met als event-type `kerstquiz`. In `data.type` staat dan `lobby`, `question`, `reveal`, `scoreboard`, `winner` of `test`.
+
+1. Zet in `configuration.yaml` het volgende en herstart HA:
+   ```yaml
+   http:
+     cors_allowed_origins:
+       - https://limboconnect.github.io
+   ```
+2. Maak in HA een **long-lived access token** aan (Profiel → Beveiliging).
+3. Klik op het tv-scherm op **Home Assistant (optioneel)**, vul je **https**-adres van HA en de token in en klik op **Opslaan en testen**.
+   Een `http://192.168…`-adres werkt niet, omdat de browser dat blokkeert vanaf een https-pagina.
+
+Voorbeeldautomatisering (vervang `light.woonkamer` door je eigen lampen):
+
+```yaml
+alias: Kerstquiz lampen
+mode: restart
+triggers:
+  - trigger: event
+    event_type: kerstquiz
+actions:
+  - choose:
+      - conditions: "{{ trigger.event.data.type == 'question' }}"
+        sequence:
+          - action: light.turn_on
+            target: { entity_id: light.woonkamer }
+            data: { rgb_color: [255, 180, 60], brightness_pct: 60 }
+      - conditions: "{{ trigger.event.data.type == 'reveal' }}"
+        sequence:
+          - action: light.turn_on
+            target: { entity_id: light.woonkamer }
+            data:
+              brightness_pct: 100
+              rgb_color: "{{ [30, 200, 90] if trigger.event.data.correct_ratio >= 0.5 else [230, 40, 30] }}"
+      - conditions: "{{ trigger.event.data.type == 'winner' }}"
+        sequence:
+          - repeat:
+              count: 6
+              sequence:
+                - action: light.turn_on
+                  target: { entity_id: light.woonkamer }
+                  data: { rgb_color: [255, 200, 40], brightness_pct: 100 }
+                - delay: 0.5
+                - action: light.turn_on
+                  target: { entity_id: light.woonkamer }
+                  data: { rgb_color: [255, 40, 40], brightness_pct: 100 }
+                - delay: 0.5
+```
+
+## Techniek
+
+Statische site (GitHub Pages) met Supabase:
+- **Realtime (broadcast en presence)** voor de live verbinding tussen tv en telefoons. Het tv-scherm houdt de score bij.
+- **Database** (`questions`) en **Storage** (bucket `kerstquiz`) voor vragen en foto's.
+
+Lezen mag iedereen. Schrijven mag alleen de ingelogde beheerder (Row Level Security).
+
+Alle muziek en geluiden worden in de browser zelf gemaakt, er zijn dus geen geluidsbestanden nodig. De lobbymuziek is Jingle Bells, en die is vrij van rechten.

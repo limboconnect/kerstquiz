@@ -1,0 +1,210 @@
+// Telefoon van de speler
+(() => {
+  const { sb, SHAPES, shapeSvg, esc, $, $$ } = KQ;
+  const app = $('#app');
+
+  let pid = localStorage.getItem('kq_pid');
+  if (!pid) { pid = KQ.uid(); localStorage.setItem('kq_pid', pid); }
+  let myName = localStorage.getItem('kq_name') || '';
+  let pin = (new URLSearchParams(location.search).get('pin') || localStorage.getItem('kq_pin') || '').replace(/\D/g, '');
+
+  let ch = null, st = null, lastKey = '', answeredQi = -1, gotQi = -1, resendT = null, hostT = null;
+  let endsAt = 0, timerQi = -1, clock = null, joinSentAt = 0, kicked = false, wl = null;
+
+  function send(event, payload) { if (ch) ch.send({ type: 'broadcast', event, payload }); }
+  const me = () => (st?.players || []).find(p => p.id === pid);
+
+  async function keepAwake() {
+    try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wl = await navigator.wakeLock.request('screen'); } catch (e) { }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && ch) { keepAwake(); send('sync', {}); }
+  });
+
+  // ---------- Aanmelden ----------
+  function renderJoin(msg = '') {
+    document.body.className = 'phone';
+    lastKey = '';
+    app.innerHTML = `<main class="pjoin">
+      <h1 class="title">Kerstquiz</h1>
+      <form id="jf" class="card" autocomplete="off">
+        <label>Game-PIN<input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" value="${esc(pin)}" required></label>
+        <label>Jouw naam<input id="name" maxlength="16" value="${esc(myName)}" required></label>
+        <button class="btn big" type="submit">Meedoen</button>
+        ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
+      </form>
+      <p class="muted small">Tip: zet je geluid aan en je scherm niet op slot.</p>
+    </main>`;
+    $('#jf').onsubmit = e => {
+      e.preventDefault();
+      pin = $('#pin').value.replace(/\D/g, '');
+      myName = $('#name').value.trim().slice(0, 16);
+      if (pin.length !== 6 || !myName) return renderJoin('Vul een PIN van 6 cijfers en je naam in.');
+      localStorage.setItem('kq_pin', pin);
+      localStorage.setItem('kq_name', myName);
+      Sound.init(); Sound.join();
+      keepAwake();
+      connect();
+    };
+  }
+
+  function connect() {
+    kicked = false;
+    st = null;
+    if (ch) sb.removeChannel(ch);
+    app.innerHTML = `<main class="pcenter"><p class="muted">Verbinden…</p></main>`;
+    ch = sb.channel('kq-' + pin, { config: { broadcast: { self: false }, presence: { key: pid } } });
+    ch.on('broadcast', { event: 'state' }, ({ payload }) => onState(payload))
+      .on('broadcast', { event: 'got' }, ({ payload }) => {
+        if (payload.id === pid) { gotQi = payload.qi; clearTimeout(resendT); }
+      })
+      .on('broadcast', { event: 'kicked' }, ({ payload }) => {
+        if (payload.id === pid) { kicked = true; sb.removeChannel(ch); ch = null; renderJoin('Je bent uit het spel gehaald door de quizmaster.'); }
+      })
+      .subscribe(status => {
+        if (status === 'SUBSCRIBED') {
+          ch.track({ name: myName });
+          send('sync', {});
+          clearTimeout(hostT);
+          hostT = setTimeout(() => { if (!st) { sb.removeChannel(ch); ch = null; renderJoin('Geen spel gevonden met deze PIN. Staat de tv al op het startscherm?'); } }, 6000);
+        } else if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !st) {
+          renderJoin('Verbinding mislukt. Probeer het opnieuw.');
+        }
+      });
+  }
+
+  function onState(s) {
+    if (kicked) return;
+    clearTimeout(hostT);
+    if (s.phase === 'ended') { st = null; if (ch) { sb.removeChannel(ch); ch = null; } return renderJoin('Het spel is afgelopen. Bedankt voor het meespelen!'); }
+    st = s;
+    if (!me()) {
+      if (Date.now() - joinSentAt > 1500) { joinSentAt = Date.now(); send('join', { id: pid, name: myName }); }
+      app.innerHTML = `<main class="pcenter"><p class="muted">Aanmelden…</p></main>`;
+      lastKey = '';
+      return;
+    }
+    if (s.phase === 'question' && timerQi !== s.qi) { timerQi = s.qi; endsAt = Date.now() + (s.remaining || 0); }
+    render();
+  }
+
+  // ---------- Weergave ----------
+  function header() {
+    const m = me();
+    return `<header class="pbar"><span class="pname">${esc(m?.name || myName)}</span><span class="pscore" id="pscore">${m?.score ?? 0}</span></header>`;
+  }
+
+  function render() {
+    const s = st;
+    const key = [s.phase, s.qi, answeredQi === s.qi].join('|');
+    if (key === lastKey) { const el = $('#pscore'); if (el) el.textContent = me()?.score ?? 0; return; }
+    lastKey = key;
+    clearInterval(clock);
+    document.body.className = 'phone';
+    const views = { lobby: vLobby, intro: vIntro, question: vQuestion, reveal: vReveal, scoreboard: vScore, podium: vPodium };
+    (views[s.phase] || vLobby)();
+  }
+
+  function screen(inner, cls = '') {
+    app.innerHTML = `${header()}<main class="pmain ${cls}">${inner}</main>`;
+  }
+
+  function vLobby() {
+    screen(`<h1 class="ptitle">Je doet mee!</h1>
+      <p>Zie je je naam op de tv?</p>
+      <p class="muted">Wacht tot de quizmaster begint.</p>`, 'pcenter');
+  }
+
+  function vIntro() {
+    screen(`<p class="muted">Vraag ${st.qi + 1} van ${st.total}</p>
+      <h1 class="ptitle">Kijk naar de tv</h1>
+      <p class="pq">${esc(st.q.text)}</p>`, 'pcenter');
+  }
+
+  function remainingSec() { return Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)); }
+
+  function vQuestion() {
+    const q = st.q;
+    if (answeredQi === st.qi) {
+      screen(`<h1 class="ptitle">Antwoord verstuurd!</h1><p class="muted">Spannend… even wachten op de rest.</p>`, 'pcenter');
+      return;
+    }
+    let ui;
+    if (q.type === 'quiz' || q.type === 'truefalse') {
+      ui = `<div class="pbtns n${q.answers.length}">${q.answers.map((a, i) =>
+        `<button class="pbtn" data-a="${i}" style="background:${SHAPES[i].color}">${shapeSvg(i, 48)}<span>${esc(a)}</span></button>`).join('')}</div>`;
+    } else if (q.type === 'slider') {
+      const mid = Math.round((q.slider_min + q.slider_max) / 2 / q.slider_step) * q.slider_step;
+      ui = `<div class="pslider">
+        <output id="sv" class="bignum">${mid}</output>
+        <input id="sr" type="range" min="${q.slider_min}" max="${q.slider_max}" step="${q.slider_step}" value="${mid}" aria-label="Kies een getal">
+        <div class="row between muted small"><span>${q.slider_min}</span><span>${q.slider_max}</span></div>
+        <button class="btn big" id="ss">Verstuur</button></div>`;
+    } else {
+      ui = `<form id="tf" class="ptype" autocomplete="off">
+        <input id="ti" maxlength="40" placeholder="Jouw antwoord" aria-label="Jouw antwoord" autocapitalize="off">
+        <button class="btn big" type="submit">Verstuur</button></form>`;
+    }
+    screen(`<div class="pqhead"><span class="muted">Vraag ${st.qi + 1}/${st.total}</span><span class="ptimer" id="pt">${remainingSec()}</span></div>
+      <p class="pq small">${esc(q.text)}</p>${ui}`, 'pq-screen');
+
+    $$('[data-a]').forEach(b => b.onclick = () => answer(Number(b.dataset.a)));
+    const sr = $('#sr');
+    if (sr) { sr.oninput = () => { $('#sv').textContent = sr.value; }; $('#ss').onclick = () => answer(Number(sr.value)); }
+    const tf = $('#tf');
+    if (tf) { $('#ti').focus(); tf.onsubmit = e => { e.preventDefault(); const v = $('#ti').value.trim(); if (v) answer(v); }; }
+
+    clock = setInterval(() => {
+      const sec = remainingSec();
+      const el = $('#pt');
+      if (el) el.textContent = sec;
+      if (sec <= 0) {
+        clearInterval(clock);
+        $$('.pmain button, .pmain input').forEach(x => x.disabled = true);
+        if (el) el.textContent = 'Tijd!';
+      }
+    }, 250);
+  }
+
+  function answer(value) {
+    if (answeredQi === st.qi) return;
+    const qi = st.qi;
+    answeredQi = qi;
+    send('answer', { id: pid, qi, value });
+    clearTimeout(resendT);
+    resendT = setTimeout(() => { if (gotQi !== qi && st?.phase === 'question' && st.qi === qi) send('answer', { id: pid, qi, value }); }, 1500);
+    if (navigator.vibrate) navigator.vibrate(30);
+    render();
+  }
+
+  function placeLine() {
+    const r = (st.ranks || []).find(p => p.id === pid);
+    if (!r) return '';
+    return `Je staat op plek <b>${r.rank}</b> van ${st.ranks.length}`;
+  }
+
+  function vReveal() {
+    const r = st.results?.[pid];
+    let cls, title, sub;
+    if (!r || !r.answered) { cls = 'late'; title = 'Te laat!'; sub = 'Geen antwoord gegeven'; }
+    else if (r.correct) { cls = 'good'; title = 'Goed!'; sub = st.q.points === 'none' ? 'Oefenvraag, geen punten' : `+${r.points + r.bonus} punten`; }
+    else { cls = 'bad'; title = 'Helaas!'; sub = 'Volgende keer beter'; }
+    const streak = r?.correct && r.streak >= 2 ? `<p class="streak">Reeks van ${r.streak}!${r.bonus ? ` (+${r.bonus} bonus)` : ''}</p>` : '';
+    screen(`<h1 class="ptitle huge">${title}</h1><p class="psub">${sub}</p>${streak}<p class="place">${placeLine()}</p>`, `pcenter result ${cls}`);
+    if (r?.correct) { Sound.correct(); navigator.vibrate?.([80, 40, 80]); }
+    else { Sound.wrong(); navigator.vibrate?.(250); }
+  }
+
+  function vScore() {
+    screen(`<h1 class="ptitle">Tussenstand</h1><p class="place">${placeLine()}</p><p class="muted">Kijk op de tv wie er bovenaan staat.</p>`, 'pcenter');
+  }
+
+  function vPodium() {
+    const r = (st.ranks || []).find(p => p.id === pid);
+    const pl = r?.rank;
+    const title = pl === 1 ? 'Jij hebt gewonnen!' : pl === 2 ? 'Tweede plaats!' : pl === 3 ? 'Derde plaats!' : `Plek ${pl ?? '?'}`;
+    screen(`<p class="muted">Eindstand</p><h1 class="ptitle huge">${title}</h1><p class="psub">${r?.score ?? 0} punten</p><p class="muted">Kijk naar de tv voor het podium.</p>`, `pcenter result ${pl && pl <= 3 ? 'good' : ''}`);
+  }
+
+  renderJoin();
+})();

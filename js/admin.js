@@ -1,0 +1,299 @@
+// Beheerpagina: vragen en foto's
+(() => {
+  const { sb, cfg, SHAPES, shapeSvg, esc, normQuestion, TYPE_LABELS, DEMO, uid, $, $$ } = KQ;
+  const app = $('#app');
+  let list = [], editing = null, busy = false;
+
+  const blankQ = () => ({ type: 'quiz', text: '', round: '', image_url: null, answers: ['', '', '', ''], correct: [0],
+    slider_min: 0, slider_max: 100, slider_step: 1, margin: 0, time_limit: 20, points: 'standard' });
+
+  async function start() {
+    const { data } = await sb.auth.getSession();
+    if (data.session) loadList(); else renderLogin();
+  }
+
+  function renderLogin(msg = '') {
+    app.innerHTML = `<main class="admin narrow">
+      <h1 class="title">Vragen beheren</h1>
+      <form id="lf" class="card">
+        <p class="muted">Log in met het beheerdersaccount dat je in Supabase hebt aangemaakt.</p>
+        <label>E-mail<input id="em" type="email" autocomplete="username" required></label>
+        <label>Wachtwoord<input id="pw" type="password" autocomplete="current-password" required></label>
+        <button class="btn big" type="submit">Inloggen</button>
+        ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
+      </form>
+      <a class="link" href="index.html">Terug</a>
+    </main>`;
+    $('#lf').onsubmit = async e => {
+      e.preventDefault();
+      const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
+      if (error) renderLogin('Inloggen mislukt: ' + error.message); else loadList();
+    };
+  }
+
+  async function loadList() {
+    const { data, error } = await sb.from('questions').select('*').order('position').order('created_at');
+    if (error) { app.innerHTML = `<main class="admin"><p class="warn">Fout bij laden: ${esc(error.message)}. Heb je setup.sql uitgevoerd?</p></main>`; return; }
+    list = data;
+    editing = null;
+    renderList();
+  }
+
+  function renderList(msg = '') {
+    app.innerHTML = `<main class="admin">
+      <header class="abar"><h1 class="title">Vragen (${list.length})</h1>
+        <div class="row wrap">
+          <button class="btn" id="new">Nieuwe vraag</button>
+          ${list.length ? '' : '<button class="btn ghost" id="demo">Voorbeeldvragen toevoegen</button>'}
+          <button class="btn ghost" id="exp">Exporteren</button>
+          <label class="btn ghost filebtn">Importeren<input id="imp" type="file" accept="application/json" hidden></label>
+          <a class="btn ghost" href="host.html">Naar tv-scherm</a>
+          <button class="btn ghost" id="out">Uitloggen</button>
+        </div></header>
+      ${msg ? `<p class="note">${esc(msg)}</p>` : ''}
+      <ol class="qlist">${list.map((q, i) => `<li class="card qrow">
+        <div class="qinfo">
+          <span class="muted small">${i + 1}. ${esc(TYPE_LABELS[q.type] || q.type)}${q.round ? ' · ' + esc(q.round) : ''} · ${q.time_limit}s${q.points === 'double' ? ' · dubbel' : q.points === 'none' ? ' · geen punten' : ''}${q.image_url ? ' · foto' : ''}</span>
+          <span>${esc(q.text)}</span>
+        </div>
+        <div class="row">
+          <button class="icon" data-up="${i}" aria-label="Omhoog" ${i ? '' : 'disabled'}>↑</button>
+          <button class="icon" data-down="${i}" aria-label="Omlaag" ${i < list.length - 1 ? '' : 'disabled'}>↓</button>
+          <button class="btn ghost sm" data-edit="${i}">Bewerken</button>
+          <button class="btn ghost sm danger" data-del="${i}">Verwijderen</button>
+        </div></li>`).join('')}</ol>
+      ${list.length ? '' : '<p class="muted">Nog geen vragen. Zolang de lijst leeg is, speelt het tv-scherm met voorbeeldvragen.</p>'}
+    </main>`;
+    $('#new').onclick = () => { editing = blankQ(); renderForm(); };
+    $('#demo') && ($('#demo').onclick = () => insertMany(DEMO));
+    $('#exp').onclick = exportJson;
+    $('#imp').onchange = importJson;
+    $('#out').onclick = async () => { await sb.auth.signOut(); renderLogin(); };
+    $$('[data-edit]').forEach(b => b.onclick = () => { editing = JSON.parse(JSON.stringify(normQuestion(list[b.dataset.edit]))); renderForm(); });
+    $$('[data-del]').forEach(b => b.onclick = () => del(list[b.dataset.del]));
+    $$('[data-up]').forEach(b => b.onclick = () => move(Number(b.dataset.up), -1));
+    $$('[data-down]').forEach(b => b.onclick = () => move(Number(b.dataset.down), 1));
+  }
+
+  // ---------- Formulier ----------
+  function renderForm(err = '') {
+    const q = editing;
+    let specific = '';
+    if (q.type === 'quiz') {
+      const ans = [...(q.answers || []), '', '', '', ''].slice(0, 4);
+      specific = `<fieldset><legend>Antwoorden (vink de goede aan, minimaal 2 invullen)</legend>
+        ${ans.map((a, i) => `<div class="ansrow">
+          <span class="shape" style="background:${SHAPES[i].color}">${shapeSvg(i, 22)}</span>
+          <input name="a${i}" maxlength="60" value="${esc(a)}" placeholder="Antwoord ${i + 1}${i > 1 ? ' (optioneel)' : ''}" aria-label="Antwoord ${i + 1}">
+          <label class="chk"><input type="checkbox" name="c${i}" ${q.correct.map(Number).includes(i) ? 'checked' : ''}> Goed</label>
+        </div>`).join('')}</fieldset>`;
+    } else if (q.type === 'truefalse') {
+      const c = Number(q.correct[0] ?? 0);
+      specific = `<fieldset><legend>Wat is goed?</legend>
+        <label class="chk"><input type="radio" name="tf" value="0" ${c === 0 ? 'checked' : ''}> Waar</label>
+        <label class="chk"><input type="radio" name="tf" value="1" ${c === 1 ? 'checked' : ''}> Niet waar</label></fieldset>`;
+    } else if (q.type === 'slider') {
+      specific = `<fieldset><legend>Getal</legend><div class="grid3">
+        <label>Minimum<input name="smin" type="number" value="${q.slider_min}"></label>
+        <label>Maximum<input name="smax" type="number" value="${q.slider_max}"></label>
+        <label>Stapgrootte<input name="sstep" type="number" min="0.01" step="any" value="${q.slider_step}"></label>
+        <label>Goede antwoord<input name="scor" type="number" step="any" value="${q.correct[0] ?? ''}"></label>
+        <label>Marge (±)<input name="smar" type="number" min="0" step="any" value="${q.margin || 0}"></label>
+      </div><p class="muted small">Binnen de marge telt het als goed; hoe dichterbij, hoe meer punten.</p></fieldset>`;
+    } else {
+      specific = `<fieldset><legend>Goede antwoorden (één per regel)</legend>
+        <textarea name="acc" rows="3" placeholder="Rudolf&#10;Rudolph">${esc((q.correct || []).join('\n'))}</textarea>
+        <p class="muted small">Hoofdletters, accenten en één tikfout maken niet uit.</p></fieldset>`;
+    }
+    app.innerHTML = `<main class="admin narrow">
+      <form id="qf" class="card">
+        <h2>${q.id ? 'Vraag bewerken' : 'Nieuwe vraag'}</h2>
+        <label>Soort vraag<select name="type">${Object.entries(TYPE_LABELS).map(([k, v]) => `<option value="${k}" ${q.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label>Vraag<textarea name="text" rows="2" maxlength="200" required>${esc(q.text)}</textarea></label>
+        <label>Ronde (optioneel)<input name="round" maxlength="40" value="${esc(q.round || '')}" placeholder="Bijv. Babyfoto's"></label>
+        <div class="imgbox">
+          ${q.image_url ? `<img src="${esc(q.image_url)}" alt="Foto bij de vraag"><button type="button" class="btn ghost sm" id="rmimg">Foto weghalen</button>`
+            : `<label class="btn ghost filebtn">Foto toevoegen<input id="img" type="file" accept="image/*" hidden></label>`}
+          <span id="imgstat" class="muted small"></span>
+        </div>
+        ${specific}
+        <div class="grid3">
+          <label>Tijd<select name="time">${[5, 10, 15, 20, 30, 45, 60, 90, 120].map(t => `<option value="${t}" ${Number(q.time_limit) === t ? 'selected' : ''}>${t} seconden</option>`).join('')}</select></label>
+          <label>Punten<select name="points">
+            <option value="standard" ${q.points === 'standard' ? 'selected' : ''}>Normaal</option>
+            <option value="double" ${q.points === 'double' ? 'selected' : ''}>Dubbele punten</option>
+            <option value="none" ${q.points === 'none' ? 'selected' : ''}>Geen punten (oefenvraag)</option></select></label>
+        </div>
+        ${err ? `<p class="warn">${esc(err)}</p>` : ''}
+        <div class="row"><button class="btn big" type="submit">Opslaan</button><button class="btn ghost" type="button" id="cancel">Annuleren</button></div>
+      </form></main>`;
+    const f = $('#qf');
+    f.type.onchange = () => {
+      readForm();
+      const t = f.type.value;
+      editing.type = t;
+      if (t === 'quiz') { editing.answers = ['', '', '', '']; editing.correct = [0]; }
+      if (t === 'truefalse') { editing.answers = ['Waar', 'Niet waar']; editing.correct = [0]; }
+      if (t === 'slider') { editing.correct = []; }
+      if (t === 'type') { editing.correct = []; }
+      renderForm();
+    };
+    f.onsubmit = e => { e.preventDefault(); saveQ(); };
+    $('#cancel').onclick = () => { editing = null; renderList(); };
+    $('#rmimg') && ($('#rmimg').onclick = () => { readForm(); editing.image_url = null; renderForm(); });
+    $('#img') && ($('#img').onchange = e => uploadImage(e.target.files[0]));
+  }
+
+  function readForm() {
+    const f = $('#qf');
+    if (!f) return;
+    const q = editing;
+    q.text = f.text.value.trim();
+    q.round = f.round.value.trim();
+    q.time_limit = Number(f.time.value);
+    q.points = f.points.value;
+    if (q.type === 'quiz') {
+      const raw = [0, 1, 2, 3].map(i => ({ a: f['a' + i].value.trim(), c: f['c' + i].checked }));
+      const kept = raw.filter(x => x.a);
+      q.answers = kept.map(x => x.a);
+      q.correct = kept.map((x, i) => x.c ? i : -1).filter(i => i >= 0);
+      if (q.answers.length < 4) q._raw = raw;
+    } else if (q.type === 'truefalse') {
+      q.answers = ['Waar', 'Niet waar'];
+      q.correct = [Number((f.querySelector('input[name=tf]:checked') || {}).value || 0)];
+    } else if (q.type === 'slider') {
+      q.slider_min = Number(f.smin.value);
+      q.slider_max = Number(f.smax.value);
+      q.slider_step = Number(f.sstep.value) || 1;
+      q.margin = Number(f.smar.value) || 0;
+      q.correct = f.scor.value === '' ? [] : [Number(f.scor.value)];
+    } else {
+      q.correct = f.acc.value.split('\n').map(s => s.trim()).filter(Boolean);
+    }
+  }
+
+  function validate(q) {
+    if (!q.text) return 'Vul de vraag in.';
+    if (q.type === 'quiz') {
+      if (q.answers.length < 2) return 'Vul minimaal 2 antwoorden in.';
+      if (!q.correct.length) return 'Vink minimaal één goed antwoord aan.';
+    }
+    if (q.type === 'slider') {
+      if (!(q.slider_max > q.slider_min)) return 'Maximum moet groter zijn dan minimum.';
+      if (!q.correct.length) return 'Vul het goede antwoord in.';
+      if (q.correct[0] < q.slider_min || q.correct[0] > q.slider_max) return 'Het goede antwoord moet tussen minimum en maximum liggen.';
+    }
+    if (q.type === 'type' && !q.correct.length) return 'Vul minimaal één goed antwoord in.';
+    return '';
+  }
+
+  function toRow(q) {
+    return { type: q.type, text: q.text, round: q.round || '', image_url: q.image_url || null,
+      answers: q.type === 'quiz' || q.type === 'truefalse' ? q.answers : [], correct: q.correct,
+      slider_min: q.type === 'slider' ? q.slider_min : null, slider_max: q.type === 'slider' ? q.slider_max : null,
+      slider_step: q.type === 'slider' ? q.slider_step : null, margin: q.type === 'slider' ? q.margin : 0,
+      time_limit: q.time_limit, points: q.points };
+  }
+
+  async function saveQ() {
+    if (busy) return;
+    readForm();
+    const q = editing;
+    if (q.type === 'quiz' && q._raw) {
+      // aangevinkt maar leeg antwoord: waarschuwen
+      if (q._raw.some(x => x.c && !x.a)) return renderForm('Een aangevinkt antwoord is leeg.');
+    }
+    const err = validate(q);
+    if (err) return renderForm(err);
+    busy = true;
+    const row = toRow(q);
+    let res;
+    if (q.id) res = await sb.from('questions').update(row).eq('id', q.id);
+    else res = await sb.from('questions').insert({ ...row, position: list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0 });
+    busy = false;
+    if (res.error) return renderForm('Opslaan mislukt: ' + res.error.message);
+    await loadList();
+  }
+
+  async function del(q) {
+    if (!confirm('Deze vraag verwijderen?\n\n' + q.text)) return;
+    const { error } = await sb.from('questions').delete().eq('id', q.id);
+    if (error) return renderList('Verwijderen mislukt: ' + error.message);
+    loadList();
+  }
+
+  async function move(i, dir) {
+    const j = i + dir;
+    if (j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    renderList();
+    const updates = list.map((q, k) => q.position !== k ? sb.from('questions').update({ position: k }).eq('id', q.id) : null).filter(Boolean);
+    list.forEach((q, k) => q.position = k);
+    const results = await Promise.all(updates);
+    const bad = results.find(r => r.error);
+    if (bad) renderList('Volgorde opslaan mislukt: ' + bad.error.message);
+  }
+
+  async function insertMany(items) {
+    const base = list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0;
+    const rows = items.map((q, i) => ({ ...toRow(normQuestion(q)), position: base + i }));
+    const { error } = await sb.from('questions').insert(rows);
+    if (error) return renderList('Toevoegen mislukt: ' + error.message);
+    loadList();
+  }
+
+  function exportJson() {
+    const data = list.map(q => { const r = toRow(normQuestion(q)); return r; });
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'kerstquiz-vragen.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  async function importJson(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!Array.isArray(data)) throw new Error('Geen lijst met vragen');
+      await insertMany(data);
+    } catch (err) { renderList('Importeren mislukt: ' + err.message); }
+  }
+
+  // Foto verkleinen (max 1600 px) en uploaden naar Supabase Storage
+  async function uploadImage(file) {
+    if (!file) return;
+    readForm();
+    const stat = $('#imgstat');
+    stat.textContent = 'Foto verkleinen…';
+    try {
+      const bmp = await loadImage(file);
+      const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale);
+      c.height = Math.round(bmp.height * scale);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+      stat.textContent = 'Uploaden…';
+      const path = `img/${uid()}.jpg`;
+      const { error } = await sb.storage.from(cfg.bucket).upload(path, blob, { contentType: 'image/jpeg' });
+      if (error) throw error;
+      editing.image_url = sb.storage.from(cfg.bucket).getPublicUrl(path).data.publicUrl;
+      renderForm();
+    } catch (err) {
+      stat.textContent = 'Uploaden mislukt: ' + (err.message || err);
+    }
+  }
+  function loadImage(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Kon de foto niet lezen'));
+      img.src = URL.createObjectURL(file);
+    });
+  }
+
+  start();
+})();
