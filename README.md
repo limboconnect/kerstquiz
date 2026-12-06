@@ -119,3 +119,7 @@ Alle bestanden komen van [Pixabay](https://pixabay.com) en vallen onder de Pixab
 | `music/sfx/wow.mp3` | Nieuwe koploper | wow (dragon-studio) |
 | `music/sfx/klok.mp3` | Laatste 5 seconden | clock tick (ingekort) |
 | `music/sfx/vuurwerk.mp3` | Podium | fireworks 07 (dragon-studio) |
+
+## Kunstwerken
+
+Het pakket **Kunstwerken** gebruikt foto's van schilderijen waarvan het auteursrecht is verlopen (publiek domein). De afbeeldingen komen van Wikimedia Commons (upload.wikimedia.org).

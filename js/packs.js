@@ -150,6 +150,33 @@ window.KQPacks = (() => {
     { ...q('Wie zei dit in Berlijn?', 'John F. Kennedy', 'Ronald Reagan', 'Richard Nixon', 'Willy Brandt'), ...yt('2Ha9GJwlus8', 0, 20) }
   ];
 
+  // ---------- Kunstwerken: publiek domein, afbeeldingen via Wikimedia Commons ----------
+  const WM = f => ({ image_url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/' + f + '/1280px-' + f.split('/').pop() });
+  const WHO = 'Wie schilderde dit?';
+  PACKS['Kunstwerken'] = [
+    { ...q(WHO, 'Leonardo da Vinci', 'Michelangelo', 'Rafaël', 'Sandro Botticelli'), ...WM('e/ec/Mona_Lisa%2C_by_Leonardo_da_Vinci%2C_from_C2RMF_retouched.jpg') },
+    { ...q('Hoe heet dit schilderij van Rembrandt?', 'De Nachtwacht', 'De Staalmeesters', 'Het Joodse bruidje', 'De anatomische les'), ...WM('3/3a/La_ronda_de_noche%2C_por_Rembrandt_van_Rijn.jpg') },
+    { ...q('In welk museum hangt dit schilderij?', 'Mauritshuis', 'Rijksmuseum', 'Louvre', 'Van Gogh Museum'), ...WM('0/0f/1665_Girl_with_a_Pearl_Earring.jpg') },
+    { ...q(WHO, 'Vincent van Gogh', 'Claude Monet', 'Paul Gauguin', 'Edvard Munch'), ...WM('d/de/Vincent_van_Gogh_Starry_Night.jpg') },
+    { ...tf('Van Gogh schilderde meerdere versies van deze zonnebloemen.', true), ...WM('4/46/Vincent_Willem_van_Gogh_127.jpg') },
+    { ...q(WHO, 'Edvard Munch', 'Vincent van Gogh', 'Gustav Klimt', 'Egon Schiele'), ...WM('c/c5/Edvard_Munch%2C_1893%2C_The_Scream%2C_oil%2C_tempera_and_pastel_on_cardboard%2C_91_x_73_cm%2C_National_Gallery_of_Norway.jpg') },
+    { ...q('Hoe heet dit schilderij van Vermeer?', 'Het melkmeisje', 'Het straatje', 'Meisje met de parel', 'De brieflezeres'), ...WM('6/6e/Johannes_Vermeer_-_Het_melkmeisje_-_Google_Art_Project.png') },
+    { ...q(WHO, 'Sandro Botticelli', 'Leonardo da Vinci', 'Rafaël', 'Titiaan'), ...WM('0/0b/Sandro_Botticelli_-_La_nascita_di_Venere_-_Google_Art_Project_-_edited.jpg') },
+    { ...q('Hoe heet dit beroemde werk van Leonardo da Vinci?', 'Het Laatste Avondmaal', 'De Bergrede', 'De bruiloft te Kana', 'De aanbidding der wijzen'), ...WM('4/48/The_Last_Supper_-_Leonardo_Da_Vinci_-_High_Resolution_32x16.jpg') },
+    { ...q('Uit welk land komt deze beroemde houtsnede?', 'Japan', 'China', 'Korea', 'Indonesië'), ...WM('a/a5/Tsunami_by_hokusai_19th_century.jpg') },
+    { ...q('Wie maakte dit schilderij met bladgoud?', 'Gustav Klimt', 'Egon Schiele', 'Alfons Mucha', 'Wassily Kandinsky'), ...WM('4/40/The_Kiss_-_Gustav_Klimt_-_Google_Cultural_Institute.jpg') },
+    { ...q(WHO, 'Jheronimus Bosch', 'Pieter Bruegel', 'Jan van Eyck', 'Rembrandt'), ...WM('9/96/The_Garden_of_earthly_delights.jpg') },
+    { ...q('In welke stad schilderde Vermeer dit straatje?', 'Delft', 'Haarlem', 'Leiden', 'Amsterdam'), ...WM("2/2b/Johannes_Vermeer_-_Gezicht_op_huizen_in_Delft%2C_bekend_als_%27Het_straatje%27_-_Google_Art_Project.jpg") },
+    { ...num('In welk jaar schilderde Van Gogh "De aardappeleters"?', 1885, 1860, 1900, 3), ...WM('c/c6/De_aardappeleters_-_s0005V1962_-_Van_Gogh_Museum.jpg') },
+    { ...q('Waar is dit beroemde fresco te zien?', 'Sixtijnse Kapel', 'Louvre', 'Uffizi', 'Rijksmuseum'), ...WM('5/5b/Michelangelo_-_Creation_of_Adam_%28cropped%29.jpg') },
+    { ...q('Uit welk land komt dit schilderij?', 'Verenigde Staten', 'Engeland', 'Canada', 'Australië'), ...WM('f/f7/Grant_Wood_-_American_Gothic_%281930%29.jpg') },
+    { ...typ('Welke Nederlandse kunstenaar maakte dit?', 'Mondriaan', 'Piet Mondriaan', 'Mondrian'), ...WM('a/a4/Piet_Mondriaan%2C_1930_-_Mondrian_Composition_II_in_Red%2C_Blue%2C_and_Yellow.jpg') },
+    { ...q(WHO, 'Rembrandt', 'Frans Hals', 'Johannes Vermeer', 'Jan Steen'), ...WM('4/4d/Rembrandt_-_The_Anatomy_Lesson_of_Dr_Nicolaes_Tulp.jpg') },
+    { ...q('Aan welke kunststroming gaf dit schilderij van Monet zijn naam?', 'Impressionisme', 'Expressionisme', 'Kubisme', 'Surrealisme'), ...WM('5/59/Monet_-_Impression%2C_Sunrise.jpg') },
+    { ...q('Wie schilderde dit stadsgezicht?', 'Johannes Vermeer', 'Rembrandt', 'Jacob van Ruisdael', 'Frans Hals'), ...WM('a/a2/Vermeer-view-of-delft.jpg') },
+    { ...q('Welke vogel staat op dit schilderij van Carel Fabritius?', 'Puttertje (distelvink)', 'Mus', 'Roodborst', 'Koolmees'), ...WM('6/64/Fabritius-vink.jpg') }
+  ];
+
   // Bij elke vraag een eigen illustratie (img/pack/*.svg), in dezelfde volgorde als hierboven
   const IMG = {"Verkeer": ["bebouwdekom", "snelweg", "kruispunt", "vraagbord", "glas", "glas", "fietstelefoon", "bordfiets", "band", "lesauto", "scooter", "haaientanden", "rotonde", "vraagbord", "stoplicht"], "Geschiedenis": ["muur", "maan", "raket", "vliegtuig", "kroon", "dijk", "zwaarden", "zeilschip", "mayflower", "fakkel", "napoleonhoed", "euro", "piramide", "titanic", "dagboek"], "Techniek": ["bliksem", "stopcontact", "sinus", "led", "lamp", "binair", "weerstand", "webglobe", "multimeter", "chip", "zonnepaneel", "omvormer", "smartphone", "meter", "atoom"], "Aardrijkskunde": ["kangoeroe", "berg", "nlkaart", "heuvel", "heuvel", "brug", "piramide", "esdoorn", "golven", "nlkaart", "globe", "rivier", "hangbrug", "globe", "kaartpin"], "Kerst": ["rendier", "kerstmuts", "boek", "noten", "huis", "microfoon", "stol", "kerstboom", "kerstboom", "kalender"], "Sport": ["voetbal", "fakkel", "medaille", "schoen", "tennisbal", "racket", "schaats", "racewagen", "golfvlag", "shuttle"]};
   Object.entries(PACKS).forEach(([k, list]) => list.forEach((item, i) => { if (IMG[k] && IMG[k][i]) item.image_url = 'img/pack/' + IMG[k][i] + '.svg'; }));
