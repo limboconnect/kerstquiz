@@ -54,6 +54,7 @@
         <div class="row wrap">
           <button class="btn" id="new">Nieuwe vraag</button>
           <button class="btn" id="wiz">Import-wizard</button>
+          <button class="btn" id="packs">Vragenpakketten</button>
           ${list.length ? '' : '<button class="btn ghost" id="demo">Voorbeeldvragen toevoegen</button>'}
           <button class="btn ghost" id="exp">Exporteren</button>
           <label class="btn ghost filebtn">Importeren<input id="imp" type="file" accept="application/json" hidden></label>
@@ -86,6 +87,7 @@
       ${list.length ? '' : '<p class="muted">Nog geen vragen. Zolang de lijst leeg is, speelt het tv-scherm met voorbeeldvragen.</p>'}
     </main>`;
     $('#new').onclick = () => { editing = blankQ(); renderForm(); };
+    $('#packs').onclick = renderPacks;
     $('#wiz').onclick = () => KQWizard.open(app, {
       startPos: list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0,
       onDone: () => loadList(), onCancel: () => renderList()
@@ -321,6 +323,48 @@
     const { error } = await sb.storage.from(cfg.bucket).remove(['muziek/' + slot]);
     if (error) { $('#musstat').textContent = 'Verwijderen mislukt: ' + error.message; return; }
     loadList();
+  }
+
+  // ---------- Vragenpakketten ----------
+  function renderPacks(msg = '') {
+    const P = KQPacks.PACKS;
+    app.innerHTML = `<main class="admin narrow">
+      <h1 class="title">Vragenpakketten</h1>
+      <p class="muted">Kies onderwerpen en hoeveel vragen per onderwerp. Ze worden willekeurig gekozen en achteraan je quiz toegevoegd.</p>
+      <section class="card">
+        ${Object.entries(P).map(([k, list]) => `<div class="packrow">
+          <label class="chk"><input type="checkbox" data-pack="${esc(k)}"> <b>${esc(k)}</b> <span class="muted small">(${list.length} vragen)</span></label>
+          <select data-n="${esc(k)}" aria-label="Aantal vragen ${esc(k)}">${[3, 5, 10].filter(n => n < list.length).map(n => `<option value="${n}" ${n === 5 ? 'selected' : ''}>${n} vragen</option>`).join('')}<option value="${list.length}">alle ${list.length}</option></select>
+        </div>`).join('')}
+      </section>
+      <section class="card">
+        <div class="grid3">
+          <label>Tijd per vraag<select id="ptime">${[10, 15, 20, 30].map(t => `<option ${t === 20 ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+          <label class="chk"><input type="checkbox" id="pmix"> Onderwerpen door elkaar</label>
+        </div>
+        ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
+        <div class="row wrap"><button class="btn big" id="padd">Toevoegen</button><button class="btn ghost" id="pcancel">Annuleren</button></div>
+      </section>
+    </main>`;
+    $('#pcancel').onclick = () => renderList();
+    $('#padd').onclick = async () => {
+      const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+      const time = Number($('#ptime').value);
+      let picked = [];
+      $$('[data-pack]:checked').forEach(cb => {
+        const k = cb.dataset.pack, n = Number($(`[data-n="${k}"]`).value);
+        shuffle(P[k]).slice(0, n).forEach(item => picked.push({ ...item, round: k }));
+      });
+      if (!picked.length) return renderPacks('Vink minstens één onderwerp aan.');
+      if ($('#pmix').checked) picked = shuffle(picked);
+      const rows = picked.map(it => {
+        let answers = it.answers || [], correct = it.correct;
+        if (it.type === 'quiz') { const good = answers[0]; answers = shuffle(answers); correct = [answers.indexOf(good)]; }
+        return normQuestion({ ...it, answers, correct, time_limit: it.time_limit ? Math.max(it.time_limit, time) : time, points: 'standard' });
+      });
+      $('#padd').disabled = true;
+      await insertMany(rows);
+    };
   }
 
   // Foto verkleinen (max 1600 px) en uploaden naar Supabase Storage

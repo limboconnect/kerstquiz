@@ -390,3 +390,7 @@ body.tv.hurry::after { content: ""; position: fixed; inset: 0; pointer-events: n
 .wfields label { margin-bottom: 10px; }
 .wcard.skipped { opacity: .55; }
 .wizard textarea { width: 100%; }
+
+.packrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.packrow:last-child { border-bottom: 0; }
+.packrow select { min-height: 44px; }

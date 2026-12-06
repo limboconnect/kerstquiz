@@ -1,0 +1,105 @@
+// Kant-en-klare vragenpakketten per onderwerp
+window.KQPacks = (() => {
+  // q = meerkeuze (eerste antwoord is goed, wordt later gehusseld), tf = waar/niet waar, num = getal raden, typ = antwoord typen
+  const q = (text, good, ...wrong) => ({ type: 'quiz', text, answers: [good, ...wrong], correct: [0] });
+  const tf = (text, waar) => ({ type: 'truefalse', text, answers: ['Waar', 'Niet waar'], correct: [waar ? 0 : 1], time_limit: 15 });
+  const num = (text, answer, min, max, margin = 0, step = 1) => ({ type: 'slider', text, correct: [answer], slider_min: min, slider_max: max, slider_step: step, margin, time_limit: 25 });
+  const typ = (text, ...accepted) => ({ type: 'type', text, correct: accepted, time_limit: 25 });
+
+  const PACKS = {
+    Verkeer: [
+      q('Wat is de maximumsnelheid binnen de bebouwde kom, als er geen bord staat?', '50 km/u', '30 km/u', '60 km/u', '70 km/u'),
+      q('Sinds 2020 geldt op Nederlandse snelwegen overdag (6:00–19:00) welke maximumsnelheid?', '100 km/u', '110 km/u', '120 km/u', '130 km/u'),
+      tf('Op een kruispunt zonder borden of verkeerslichten heeft verkeer van rechts voorrang.', true),
+      q('Welke vorm heeft een stopbord?', 'Achthoek', 'Driehoek', 'Cirkel', 'Vierkant'),
+      q('Hoeveel promille alcohol mag een ervaren automobilist maximaal in het bloed hebben?', '0,5', '0,2', '0,8', '1,0'),
+      q('Hoeveel promille mag een beginnende bestuurder (eerste 5 jaar) maximaal hebben?', '0,2', '0,0', '0,5', '0,8'),
+      tf('Je mag in Nederland tijdens het fietsen je mobiele telefoon in je hand houden.', false),
+      q('Wat betekent een rond blauw bord met een witte fiets?', 'Verplicht fietspad', 'Fietsenstalling', 'Verboden voor fietsers', 'Fietsroute'),
+      q('Wat is de wettelijke minimale profieldiepte van autobanden?', '1,6 mm', '1,0 mm', '2,5 mm', '3,0 mm'),
+      q('Vanaf welke leeftijd mag je in Nederland beginnen met autorijlessen?', '16,5 jaar', '16 jaar', '17 jaar', '18 jaar'),
+      q('Hoe hard mag een snorfiets met een blauw kenteken maximaal?', '25 km/u', '30 km/u', '35 km/u', '45 km/u'),
+      typ('Hoe heten de witte driehoekjes op de weg die betekenen dat je voorrang moet geven?', 'Haaientanden', 'Haaientand'),
+      tf('Op de meeste rotondes heeft het verkeer óp de rotonde voorrang.', true),
+      q('Welke kleur heeft de rand van een verbodsbord?', 'Rood', 'Blauw', 'Geel', 'Zwart'),
+      q('Wat moet je doen bij een oranje verkeerslicht?', 'Stoppen als dat veilig kan', 'Gas geven', 'Altijd doorrijden', 'Toeteren')
+    ],
+    Geschiedenis: [
+      q('In welk jaar viel de Berlijnse Muur?', '1989', '1979', '1991', '1985'),
+      q('Wie zette als eerste mens voet op de maan?', 'Neil Armstrong', 'Buzz Aldrin', 'Joeri Gagarin', 'Michael Collins'),
+      num('In welk jaar landden de eerste mensen op de maan?', 1969, 1950, 1990, 1),
+      q('Welke Nederlandse stad werd op 14 mei 1940 zwaar gebombardeerd?', 'Rotterdam', 'Amsterdam', 'Den Haag', 'Utrecht'),
+      q('Wie was de eerste koning van het Koninkrijk der Nederlanden?', 'Willem I', 'Willem van Oranje', 'Lodewijk Napoleon', 'Willem III'),
+      tf('De Watersnoodramp in Zeeland vond plaats in 1953.', true),
+      num('In welk jaar begon de Tachtigjarige Oorlog?', 1568, 1500, 1650, 3),
+      q('Wie bereikte in 1492 met zijn schepen Amerika?', 'Christoffel Columbus', 'Vasco da Gama', 'Abel Tasman', 'James Cook'),
+      typ('Hoe heette het schip waarmee de Pilgrim Fathers in 1620 naar Amerika voeren?', 'Mayflower', 'De Mayflower'),
+      q('Welk land schonk het Vrijheidsbeeld aan de Verenigde Staten?', 'Frankrijk', 'Engeland', 'Nederland', 'Spanje'),
+      tf('Nederland was onder Napoleon een paar jaar het "Koninkrijk Holland".', true),
+      q('In welk jaar betaalden we in Nederland voor het eerst met euromunten en -biljetten?', '2002', '1999', '2000', '2004'),
+      q('Wiens graf werd in 1922 ontdekt door Howard Carter?', 'Toetanchamon', 'Cleopatra', 'Ramses II', 'Cheops'),
+      num('In welk jaar zonk de Titanic?', 1912, 1880, 1950, 2),
+      q('Wie schreef een beroemd dagboek terwijl ze ondergedoken zat in Amsterdam?', 'Anne Frank', 'Corrie ten Boom', 'Etty Hillesum', 'Hannie Schaft')
+    ],
+    Techniek: [
+      q('Wat is de eenheid van elektrische spanning?', 'Volt', 'Ampère', 'Watt', 'Ohm'),
+      q('Wat is de spanning op een gewoon stopcontact in Nederland?', '230 volt', '110 volt', '400 volt', '12 volt'),
+      q('Met welke frequentie werkt het Nederlandse stroomnet?', '50 Hz', '60 Hz', '100 Hz', '25 Hz'),
+      tf('LED staat voor "Light Emitting Diode".', true),
+      q('Wie wordt meestal gezien als uitvinder van de praktische gloeilamp?', 'Thomas Edison', 'Nikola Tesla', 'Alexander Graham Bell', 'James Watt'),
+      q('Welk getal is binair 1010?', '10', '5', '12', '1010'),
+      typ('Hoe heet de eenheid van elektrische weerstand?', 'Ohm'),
+      q('Waar staat "www" voor?', 'World Wide Web', 'Wide World Web', 'Web World Wide', 'World Web Window'),
+      q('Hoe heet de formule U = I × R?', 'De wet van Ohm', 'De wet van Newton', 'De wet van Murphy', 'De wet van Kirchhoff'),
+      num('Hoeveel bits zitten er in één byte?', 8, 0, 32, 0),
+      tf('Een zonnepaneel wekt gelijkstroom (DC) op.', true),
+      q('Welk apparaat zet de gelijkstroom van zonnepanelen om in wisselstroom?', 'De omvormer', 'De zekering', 'De slimme meter', 'De aardlekschakelaar'),
+      q('In welk jaar werd de eerste iPhone gepresenteerd?', '2007', '2005', '2009', '2010'),
+      q('Wat meet je in kilowattuur (kWh)?', 'Energie', 'Vermogen', 'Spanning', 'Stroomsterkte'),
+      typ('Hoe heet het kleinste deeltje van een element dat nog de eigenschappen van dat element heeft?', 'Atoom', 'Een atoom', 'Het atoom')
+    ],
+    Aardrijkskunde: [
+      q('Wat is de hoofdstad van Australië?', 'Canberra', 'Sydney', 'Melbourne', 'Perth'),
+      q('Wat is de hoogste berg ter wereld?', 'Mount Everest', 'K2', 'Mont Blanc', 'Kilimanjaro'),
+      q('Hoeveel provincies heeft Nederland?', '12', '10', '11', '13'),
+      q('Wat is het hoogste punt van het Europese deel van Nederland?', 'Vaalserberg', 'Sint-Pietersberg', 'Posbank', 'Amerongse Berg'),
+      num('Hoe hoog is de Vaalserberg ongeveer, in meters?', 323, 200, 450, 5),
+      tf('Maastricht is de hoofdstad van de provincie Limburg.', true),
+      q('In welk werelddeel ligt Egypte?', 'Afrika', 'Azië', 'Europa', 'Midden-Amerika'),
+      typ('Wat is de hoofdstad van Canada?', 'Ottawa'),
+      q('Welke zee ligt tussen Europa en Afrika?', 'Middellandse Zee', 'Noordzee', 'Rode Zee', 'Zwarte Zee'),
+      q('Aan hoeveel landen grenst Nederland over land?', '2', '1', '3', '4'),
+      q('Wat is qua oppervlakte het grootste land ter wereld?', 'Rusland', 'Canada', 'China', 'Verenigde Staten'),
+      tf('De Maas ontspringt in Frankrijk.', true),
+      q('Welke stad ligt aan de Bosporus?', 'Istanbul', 'Athene', 'Caïro', 'Rome'),
+      q('Wat is de grootste oceaan?', 'Grote of Stille Oceaan', 'Atlantische Oceaan', 'Indische Oceaan', 'Noordelijke IJszee'),
+      q('In welk land ligt de stad Luik (Liège)?', 'België', 'Frankrijk', 'Duitsland', 'Luxemburg')
+    ],
+    Kerst: [
+      q('Hoeveel rendieren trekken de slee van de Kerstman (zonder Rudolf)?', '8', '6', '9', '12'),
+      q('Hoe heet de Kerstman in Frankrijk?', 'Père Noël', 'Papa Noel', 'Saint Nicolas', 'Father Christmas'),
+      typ('In welk kerstverhaal van Charles Dickens komt Ebenezer Scrooge voor?', 'A Christmas Carol', 'Christmas Carol', 'Een kerstlied'),
+      q('Uit welk land komt het kerstlied "Stille Nacht"?', 'Oostenrijk', 'Duitsland', 'Zwitserland', 'Nederland'),
+      q('Hoe heet het jongetje dat in de film "Home Alone" alleen thuis blijft?', 'Kevin', 'Kenny', 'Kyle', 'Charlie'),
+      tf('"All I Want for Christmas Is You" van Mariah Carey kwam uit in 1994.', true),
+      q('Waarmee is een traditionele kerststol gevuld?', 'Amandelspijs', 'Chocolade', 'Appel', 'Marsepein met kers'),
+      q('Welke kleur hebben de bessen van de maretak (mistletoe) meestal?', 'Wit', 'Rood', 'Paars', 'Zwart'),
+      tf('De traditie van de kerstboom in huis is in Duitsland ontstaan.', true),
+      q('In welke maand viert men in Rusland (orthodox) meestal Kerstmis?', 'Januari', 'December', 'November', 'Februari')
+    ],
+    Sport: [
+      q('Met hoeveel spelers staat een voetbalteam op het veld?', '11', '10', '9', '12'),
+      q('Hoeveel ringen staan er op de Olympische vlag?', '5', '4', '6', '7'),
+      q('In welke stad werden de Olympische Spelen van 1928 gehouden?', 'Amsterdam', 'Parijs', 'Berlijn', 'Londen'),
+      q('Hoe lang is een marathon?', '42,195 km', '40 km', '42 km', '45,5 km'),
+      tf('Bij tennis heet een score van 0 punten "love".', true),
+      q('Met hoeveel spelers speel je normaal een partij padel?', '4', '2', '6', '3'),
+      num('Hoe lang is de Elfstedentocht ongeveer, in kilometers?', 200, 100, 300, 15),
+      q('In welk jaar werd Max Verstappen voor het eerst Formule 1-wereldkampioen?', '2021', '2020', '2022', '2019'),
+      q('Hoeveel holes heeft een standaard golfbaan?', '18', '9', '12', '21'),
+      q('In welke sport gebruik je een shuttle?', 'Badminton', 'Tafeltennis', 'Squash', 'Hockey')
+    ]
+  };
+
+  return { PACKS };
+})();
