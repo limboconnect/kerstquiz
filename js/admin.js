@@ -53,6 +53,7 @@
       <header class="abar"><h1 class="title">Vragen (${list.length})</h1>
         <div class="row wrap">
           <button class="btn" id="new">Nieuwe vraag</button>
+          <button class="btn" id="wiz">Import-wizard</button>
           ${list.length ? '' : '<button class="btn ghost" id="demo">Voorbeeldvragen toevoegen</button>'}
           <button class="btn ghost" id="exp">Exporteren</button>
           <label class="btn ghost filebtn">Importeren<input id="imp" type="file" accept="application/json" hidden></label>
@@ -85,6 +86,10 @@
       ${list.length ? '' : '<p class="muted">Nog geen vragen. Zolang de lijst leeg is, speelt het tv-scherm met voorbeeldvragen.</p>'}
     </main>`;
     $('#new').onclick = () => { editing = blankQ(); renderForm(); };
+    $('#wiz').onclick = () => KQWizard.open(app, {
+      startPos: list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0,
+      onDone: () => loadList(), onCancel: () => renderList()
+    });
     $('#demo') && ($('#demo').onclick = () => insertMany(DEMO));
     $('#exp').onclick = exportJson;
     $('#imp').onchange = importJson;
