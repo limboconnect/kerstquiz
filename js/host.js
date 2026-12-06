@@ -194,29 +194,59 @@
     render();
     sendState();
   }
+  let videoPoll = null;
   async function mountVideo() {
     const q = cur(), id = ytId(q.video_url);
     const start = Number(q.video_start) || 0, end = Number(q.video_end) || 0;
-    clearTimeout(videoT);
-    if (end > start) videoT = setTimeout(videoDone, (end - start + 6) * 1000);
+    clearTimeout(videoT); clearInterval(videoPoll);
+    // ruime noodrem (reclame + laden), het echte einde bewaken we via de speler zelf
+    videoT = setTimeout(videoDone, ((end > start ? end - start : 600) + 120) * 1000);
     await loadYT();
     if (S.phase !== 'video' || !$('#yt')) return;
     if (!(window.YT && YT.Player)) {
-      $('#yt').outerHTML = `<iframe class="ytframe" src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&start=${start}${end ? '&end=' + end : ''}&rel=0" allow="autoplay; encrypted-media" allowfullscreen title="Videofragment"></iframe>`;
+      $('#yt').outerHTML = `<iframe class="ytframe" src="https://www.youtube.com/embed/${id}?autoplay=1&start=${start}${end ? '&end=' + end : ''}&rel=0" allow="autoplay; encrypted-media" allowfullscreen title="Videofragment"></iframe>`;
       return;
     }
-    const vars = { autoplay: 1, controls: 1, rel: 0, modestbranding: 1, playsinline: 1, start };
+    const vars = { autoplay: 1, controls: 1, rel: 0, playsinline: 1, start, origin: location.origin };
     if (end > start) vars.end = end;
+    let started = false;
     ytPlayer = new YT.Player('yt', {
-      videoId: id, host: 'https://www.youtube-nocookie.com', playerVars: vars,
+      videoId: id, playerVars: vars,
       events: {
-        onReady: e => { e.target.playVideo(); },
-        onStateChange: e => { if (e.data === YT.PlayerState.ENDED) videoDone(); }
+        onReady: e => {
+          e.target.unMute(); e.target.setVolume(100); e.target.playVideo();
+          // speelt hij na 2,5 s nog niet? dan blokkeert de browser automatisch afspelen: toon een startknop
+          setTimeout(() => { if (!started && S.phase === 'video') showVideoHint('play'); }, 2500);
+          videoPoll = setInterval(() => {
+            if (S.phase !== 'video' || !ytPlayer || !ytPlayer.getCurrentTime) return clearInterval(videoPoll);
+            const st = ytPlayer.getPlayerState();
+            if (st === 1) { started = true; hideVideoHint(); }
+            if (end > start && st === 1 && ytPlayer.getCurrentTime() >= end - 0.2) videoDone();
+          }, 300);
+        },
+        onStateChange: e => {
+          if (e.data === YT.PlayerState.PLAYING) { started = true; hideVideoHint(); }
+          if (e.data === YT.PlayerState.ENDED) videoDone();
+        },
+        onError: e => showVideoHint('error', e.data)
       }
     });
   }
+  function showVideoHint(kind, code) {
+    const el = $('#vhint');
+    if (!el) return;
+    if (kind === 'play') {
+      el.innerHTML = `<button class="btn big" id="vplay">▶ Filmpje starten</button><p class="muted small">Zie je reclame? Klik in het filmpje op <b>Overslaan</b>.</p>`;
+      $('#vplay').onclick = () => { try { ytPlayer.unMute(); ytPlayer.playVideo(); } catch (e) { } hideVideoHint(); };
+    } else {
+      el.innerHTML = `<p class="warn">Dit filmpje mag niet buiten YouTube worden afgespeeld (code ${esc(code)}). Kies in het beheer een andere video.</p><button class="btn" data-act="primary">Naar de vraag</button>`;
+      bindCommon();
+    }
+    el.hidden = false;
+  }
+  function hideVideoHint() { const el = $('#vhint'); if (el) el.hidden = true; }
   function videoDone() {
-    clearTimeout(videoT);
+    clearTimeout(videoT); clearInterval(videoPoll);
     if (S.phase !== 'video') return;
     try { ytPlayer && ytPlayer.destroy(); } catch (e) { }
     ytPlayer = null;
@@ -546,8 +576,8 @@
   function renderVideo() {
     app.innerHTML = `<main class="screen videoscr">
       ${topbar(qHeader() + ' · <b class="gold">Kijk goed!</b>')}
-      <div class="video"><div id="yt"></div></div>
-      <footer class="tvfoot"><span class="muted">Na het fragment volgt de vraag</span><button class="btn big" data-act="primary">Naar de vraag</button></footer>
+      <div class="video"><div id="yt"></div><div id="vhint" class="vhint" hidden></div></div>
+      <footer class="tvfoot"><span class="muted">Na het fragment volgt de vraag. Reclame? Klik in het filmpje op <b>Overslaan</b>.</span><button class="btn big" data-act="primary">Naar de vraag</button></footer>
     </main>`;
     bindCommon();
     mountVideo();
