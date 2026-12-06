@@ -388,6 +388,7 @@
   const icons = {
     sound: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
     mute: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
     full: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
     check: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>'
   };
@@ -407,6 +408,7 @@
         <span class="live" id="live"></span>
         <button class="icon" id="mute" aria-label="Geluid aan/uit">${Sound.isMuted() ? icons.mute : icons.sound}</button>
         <button class="icon" id="full" aria-label="Volledig scherm">${icons.full}</button>
+        <button class="icon stopbtn" id="stopgame" aria-label="Spel stoppen" title="Spel stoppen">${icons.stop}</button>
       </div></header>`;
   }
   function updateLive() {
@@ -427,6 +429,8 @@
     const m = $('#mute');
     if (m) m.onclick = () => { Sound.setMuted(!Sound.isMuted()); m.innerHTML = Sound.isMuted() ? icons.mute : icons.sound; };
     const f = $('#full');
+    const sg = $('#stopgame');
+    if (sg) sg.onclick = openStopMenu;
     if (f) f.onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
     $$('[data-act]').forEach(b => b.onclick = () => ({ primary, reveal, podium, newGame })[b.dataset.act]());
     updateLive();
@@ -687,7 +691,42 @@
     bindCommon();
   }
 
+  function openStopMenu() {
+    if ($('.modal')) return;
+    const scores = S.phase !== 'lobby' && S.qi >= 0 && players().length;
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'mtitle');
+    m.innerHTML = `<div class="card">
+      <h2 id="mtitle">Spel stoppen?</h2>
+      <p class="muted">${scores ? `Jullie zijn bij vraag ${S.qi + 1} van ${S.questions.length}.` : 'Het spel is nog niet begonnen.'}</p>
+      <div class="stack">
+        ${scores ? '<button class="btn" data-m="podium">Direct naar de uitslag</button>' : ''}
+        <button class="btn ghost danger" data-m="end">Spel beëindigen${scores ? ' (zonder uitslag)' : ''}</button>
+        <button class="btn ghost" data-m="cancel">Doorgaan met spelen</button>
+      </div></div>`;
+    document.body.appendChild(m);
+    const close = () => { m.remove(); document.removeEventListener('keydown', esc_); };
+    const esc_ = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', esc_);
+    m.onclick = e => { if (e.target === m) close(); };
+    m.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+      const act = b.dataset.m;
+      close();
+      if (act === 'podium') { stopRunning(); podium(); }
+      if (act === 'end') newGame();
+    });
+    m.querySelector('[data-m="cancel"]').focus();
+  }
+  function stopRunning() {
+    clearInterval(tick); clearTimeout(introT); clearTimeout(videoT);
+    try { ytPlayer && ytPlayer.destroy(); } catch (e) { }
+    ytPlayer = null;
+    document.body.classList.remove('hurry');
+  }
+
   function newGame() {
+    stopRunning();
     clearInterval(tick); clearTimeout(introT);
     Sound.stopLoop();
     if (ch) { send('state', { phase: 'ended', players: [] }); sb.removeChannel(ch); ch = null; }
@@ -695,7 +734,7 @@
   }
 
   document.addEventListener('keydown', e => {
-    if (e.target.matches('input, textarea, select, button, a, summary')) return;
+    if (e.target.matches('input, textarea, select, button, a, summary') || $('.modal')) return;
     if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); primary(); }
   });
 
