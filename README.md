@@ -112,3 +112,10 @@ Alle bestanden komen van [Pixabay](https://pixabay.com) en vallen onder de Pixab
 | `music/sfx/trom.mp3` | Tromgeroffel | drum roll sound effect |
 | `music/sfx/applaus.mp3` | Applaus bij het podium | applause cheer (driken5482) |
 | `music/sfx/pop.mp3` | Speler doet mee | bubble pop 06 (universfield) |
+| `music/sfx/hohoho.mp3` | Start van de quiz | ho ho ho merry christmas (voicebosch) |
+| `music/sfx/whoosh.mp3` | Nieuwe vraag | whoosh cinematic (dragon-studio) |
+| `music/sfx/tada.mp3` | Antwoord in beeld | presenting |
+| `music/sfx/bellen.mp3` | Tussenstand | sleigh bells (missywhimsyart) |
+| `music/sfx/wow.mp3` | Nieuwe koploper | wow (dragon-studio) |
+| `music/sfx/klok.mp3` | Laatste 5 seconden | clock tick (ingekort) |
+| `music/sfx/vuurwerk.mp3` | Podium | fireworks 07 (dragon-studio) |

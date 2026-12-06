@@ -43,7 +43,7 @@ window.Sound = (() => {
   }
   // ---------- Geluidsfragmenten (Pixabay, zie README) ----------
   const base = (document.currentScript && document.currentScript.src) ? new URL('../music/sfx/', document.currentScript.src).href : 'music/sfx/';
-  const SFX = ['goed', 'fout', 'trom', 'applaus', 'pop'];
+  const SFX = ['goed', 'fout', 'trom', 'applaus', 'pop', 'hohoho', 'whoosh', 'tada', 'bellen', 'wow', 'klok', 'vuurwerk'];
   const buffers = {};
   let preloading = null;
   function preload() {
@@ -257,6 +257,7 @@ window.Sound = (() => {
   function fanfare() {
     if (!init()) return;
     playBuf('applaus', { vol: 1 });
+    playBuf('vuurwerk', { vol: 0.8 });
     if (tracks.podium) { playFile(tracks.podium, { loop: false, volume: 0.6 }); return; }
     const t = ctx.currentTime + 0.05;
     const notes = [['G4', 0, .22], ['C5', .22, .22], ['E5', .44, .22], ['G5', .66, 1.1], ['E5', 1.8, .2], ['G5', 2.0, 1.8]];
@@ -276,9 +277,10 @@ window.Sound = (() => {
   }
   const fx = {
     join: () => { if (!init()) return; if (playBuf('pop', { vol: 1 })) return; const t = ctx.currentTime + 0.01; bell(N('G5'), t, 0.7, 0.14); bell(N('D6'), t + 0.08, 0.7, 0.1); },
-    tick: () => { if (!init()) return; osc('square', 1500, ctx.currentTime + 0.01, 0.05, 0.05); },
+    tick: () => { if (!init() || buffers.klok) return; osc('square', 1500, ctx.currentTime + 0.01, 0.05, 0.05); },
     whoosh: () => {
       if (!init()) return;
+      if (playBuf('whoosh', { vol: 0.9 })) return;
       const t = ctx.currentTime;
       const s = ctx.createBufferSource(); noise(t, 0.01, 0.0001); // zorgt dat noiseBuf bestaat
       s.buffer = noiseBuf;
@@ -298,17 +300,26 @@ window.Sound = (() => {
     reveal: () => {
       if (!init()) return;
       const t = ctx.currentTime + 0.02;
+      if (playBuf('tada', { vol: 1 })) { kick(t, 0.5); return; }
       kick(t, 0.6);
       noise(t, 1.2, 0.18, null, { hp: 4000 });
       pad(['C4', 'G4', 'C5', 'E5'].map(N), t, 2.2, 0.02);
       bell(N('C6'), t, 1.6, 0.1);
     },
     drumroll,
+    hohoho: () => playBuf('hohoho', { vol: 1 }),
+    bells: () => { if (!playBuf('bellen', { vol: 0.7, stopAfter: 3 })) fx.whoosh(); },
+    wow: () => playBuf('wow', { vol: 1 }),
+    clock: () => { stopClock(); clockSrc = playBuf('klok', { vol: 0.9, stopAfter: 5.3 }); },
+    stopClock,
     heartbeat,
     ping,
     sting,
     fanfare
   };
+
+  let clockSrc = null;
+  function stopClock() { if (clockSrc) { try { clockSrc.stop(); } catch (e) { } clockSrc = null; } }
 
   function setMuted(m) {
     muted = m;

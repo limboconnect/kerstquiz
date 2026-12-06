@@ -247,7 +247,8 @@
         el.querySelector('.ring').style.strokeDashoffset = String(276.5 * (1 - Math.max(0, rem) / S.qDur));
       }
       document.body.classList.toggle('hurry', sec <= 5 && rem > 0);
-      if (sec <= 5 && sec > 0 && sec !== lastTickSec) { lastTickSec = sec; Sound.tick(); Sound.heartbeat(); }
+      if (sec <= 5 && sec > 0 && sec !== lastTickSec) { if (lastTickSec === null || lastTickSec > 5) Sound.clock(); lastTickSec = sec; Sound.tick(); Sound.heartbeat(); }
+      else if (sec > 5) lastTickSec = sec;
       if (rem <= 0) reveal();
     }, 200);
   }
@@ -271,6 +272,7 @@
     if (S.phase !== 'question') return;
     clearInterval(tick);
     document.body.classList.remove('hurry');
+    Sound.stopClock();
     S.prevRanks = Object.fromEntries(ranks().map(r => [r.id, r.rank]));
     S.prevScores = Object.fromEntries(players().map(p => [p.id, p.score || 0]));
     S.prevLeader = ranks()[0]?.id || null;
@@ -320,7 +322,7 @@
     S.phase = 'scoreboard';
     save();
     render();
-    Sound.whoosh();
+    Sound.bells();
     sendState();
     ha('scoreboard', { leader: ranks()[0]?.name || '' });
   }
@@ -339,7 +341,7 @@
   }
 
   function primary() {
-    if (S.phase === 'lobby' && players().length) nextQuestion();
+    if (S.phase === 'lobby' && players().length) { Sound.hohoho(); nextQuestion(); }
     else if (S.phase === 'question') reveal();
     else if (S.phase === 'video') videoDone();
     else if (S.phase === 'reveal') scoreboard();
@@ -664,7 +666,7 @@
       rows.forEach(li => { li.style.transition = 'transform .9s cubic-bezier(.2,.8,.2,1)'; li.style.transform = ''; });
       $$('.board .score').forEach(el => countUp(el, Number(el.dataset.from), Number(el.dataset.to)));
     }, 700);
-    if (newLeader) setTimeout(() => Sound.sting(), 900);
+    if (newLeader) setTimeout(() => { Sound.sting(); Sound.wow(); }, 900);
   }
   function countUp(el, from, to) {
     if (from === to) return;
