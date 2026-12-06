@@ -270,7 +270,7 @@ body.tv.hurry::after { content: ""; position: fixed; inset: 0; pointer-events: n
 .mv.up { color: #5fe39a; } .mv.down { color: #ff9b8c; }
 .board li:first-child .mv.up { color: #1e7a46; } .board li:first-child .mv.down { color: #a8322a; }
 .video { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
-.video > div, .video iframe, .ytframe { width: min(100%, calc((100dvh - 22vh) * 16 / 9)); aspect-ratio: 16 / 9; height: auto; border: 0;
+.video > #yt, .video iframe, .ytframe { width: min(100%, calc((100dvh - 22vh) * 16 / 9)); aspect-ratio: 16 / 9; height: auto; border: 0;
   border-radius: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.5); background: #000; }
 .pmain .pulse { animation: pulse .8s infinite; display: inline-block; }
 .rankmove { font-weight: 700; font-size: 1.1em; }
@@ -375,3 +375,6 @@ body.tv.hurry::after { content: ""; position: fixed; inset: 0; pointer-events: n
 .video { position: relative; }
 .vhint { position: absolute; inset: auto 0 6%; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; z-index: 2; }
 .vhint .muted { background: rgba(0,0,0,.6); padding: 6px 14px; border-radius: 10px; color: #fff; }
+
+.vhint[hidden] { display: none !important; }
+.vhint { pointer-events: none; } .vhint > * { pointer-events: auto; }
