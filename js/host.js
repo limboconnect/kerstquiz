@@ -226,10 +226,21 @@
     if (!d) {
       d = document.createElement('div');
       d.id = 'ytdock'; d.className = 'ytdock';
-      d.innerHTML = '<div id="ytp"></div><div class="blindcover"><img src="img/pack/noten.svg" alt=""><div class="eq">' + '<i></i>'.repeat(9) + '</div></div><div id="vhint" class="vhint" hidden></div>';
+      d.innerHTML = '<div id="ytp"></div><div class="blindcover" style="position:absolute;inset:0;z-index:3;display:none;border-radius:18px;overflow:hidden;background:#3a0c09"><img src="img/pack/noten.svg" alt="" style="width:100%;height:100%;object-fit:cover;display:block"><div class="eq">' + '<i></i>'.repeat(9) + '</div></div><div id="vhint" class="vhint" hidden></div>';
+      d.style.cssText = 'position:fixed;left:50%;top:calc(50% - 1vh);transform:translate(-50%,-50%);z-index:3;width:min(92vw,calc((100dvh - 24vh) * 16 / 9));aspect-ratio:16/9;opacity:0;pointer-events:none';
       document.body.appendChild(d);
     }
     return d;
+  }
+  function setBlind(on) {
+    const d = document.getElementById('ytdock'); if (!d) return;
+    d.classList.toggle('blind', on);
+    const c = d.querySelector('.blindcover'); if (c) c.style.display = on ? 'block' : 'none';
+  }
+  function hideDock() {
+    const d = document.getElementById('ytdock'); if (!d) return;
+    d.classList.remove('show'); d.style.opacity = '0'; d.style.pointerEvents = 'none';
+    setBlind(false);
   }
   function ytCreate(id, start, end) {
     ytDock();
@@ -289,8 +300,8 @@
       else yt.player.loadVideoById({ videoId: id, startSeconds: start, endSeconds: end > start ? end : undefined });
     }
     yt.mode = 'play'; yt.started = false;
-    dock.classList.toggle('blind', q.media_type === 'audio');
-    dock.classList.add('show');
+    setBlind(q.media_type === 'audio');
+    dock.classList.add('show'); dock.style.opacity = '1'; dock.style.pointerEvents = 'auto';
     await yt.ready;
     if (S.phase !== 'video') return;
     try {
@@ -326,7 +337,7 @@
     document.body.classList.remove('playing');
     if (yt.player && yt.mode === 'play') { try { yt.player.pauseVideo(); yt.player.mute(); } catch (e) { } }
     yt.mode = 'idle'; yt.id = null;
-    document.getElementById('ytdock')?.classList.remove('show', 'blind');
+    hideDock();
     document.body.classList.remove('playing');
     hideVideoHint();
     startIntro();
@@ -662,7 +673,7 @@
     </main>`;
     bindCommon();
     const pk = $('#peek');
-    if (pk) pk.onclick = () => { const d = document.getElementById('ytdock'); d?.classList.toggle('blind'); pk.textContent = d?.classList.contains('blind') ? 'Beeld tonen' : 'Beeld verbergen'; };
+    if (pk) pk.onclick = () => { const d = document.getElementById('ytdock'); const on = !d?.classList.contains('blind'); setBlind(on); pk.textContent = on ? 'Beeld tonen' : 'Beeld verbergen'; };
     mountVideo();
   }
 
@@ -875,7 +886,7 @@
     clearInterval(tick); clearTimeout(introT); clearTimeout(videoT);
     if (yt.player) { try { yt.player.pauseVideo(); yt.player.mute(); } catch (e) { } }
     yt.mode = 'idle'; yt.id = null;
-    document.getElementById('ytdock')?.classList.remove('show', 'blind');
+    hideDock();
     document.body.classList.remove('playing');
     document.body.classList.remove('hurry');
   }
