@@ -147,8 +147,8 @@
 
   function vVideo() {
     screen(`<p class="muted">Vraag ${st.qi + 1} van ${st.total}</p>
-      <h1 class="ptitle">Kijk naar de tv</h1>
-      <p class="pq">Er speelt een filmpje. Let goed op!</p>`, 'pcenter');
+      <h1 class="ptitle">${st.q?.media_type === 'audio' ? 'Luister goed!' : 'Kijk naar de tv'}</h1>
+      <p class="pq">${st.q?.media_type === 'audio' ? 'Er speelt een muziekfragment.' : 'Er speelt een filmpje. Let goed op!'}</p>`, 'pcenter');
   }
 
   function vSuspense() {

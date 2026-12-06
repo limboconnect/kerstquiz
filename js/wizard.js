@@ -58,6 +58,42 @@ window.KQWizard = (() => {
     return { artist: String(author || '').replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').trim(), song: t.replace(/["“”]/g, '') };
   }
 
+  // ---------- ID3-tags (titel/artiest) uit mp3 ----------
+  async function id3(file) {
+    try {
+      const buf = new Uint8Array(await file.slice(0, 128 * 1024).arrayBuffer());
+      if (String.fromCharCode(buf[0], buf[1], buf[2]) !== 'ID3') return {};
+      const ver = buf[3], size = (buf[6] << 21) | (buf[7] << 14) | (buf[8] << 7) | buf[9];
+      let o = 10; const out = {};
+      const dec = (b) => {
+        const enc = b[0], body = b.subarray(1);
+        if (enc === 1 || enc === 2) return new TextDecoder(enc === 1 ? 'utf-16' : 'utf-16be').decode(body).replace(/\0/g, '').trim();
+        return new TextDecoder(enc === 3 ? 'utf-8' : 'latin1').decode(body).replace(/\0/g, '').trim();
+      };
+      while (o < Math.min(size + 10, buf.length - 10)) {
+        const id = String.fromCharCode(buf[o], buf[o + 1], buf[o + 2], buf[o + 3]);
+        if (!/^[A-Z0-9]{4}$/.test(id)) break;
+        const len = ver === 4 ? (buf[o + 4] << 21) | (buf[o + 5] << 14) | (buf[o + 6] << 7) | buf[o + 7]
+          : (buf[o + 4] << 24) | (buf[o + 5] << 16) | (buf[o + 6] << 8) | buf[o + 7];
+        if (id === 'TIT2') out.song = dec(buf.subarray(o + 10, o + 10 + len));
+        if (id === 'TPE1') out.artist = dec(buf.subarray(o + 10, o + 10 + len));
+        o += 10 + len;
+      }
+      return out;
+    } catch (e) { return {}; }
+  }
+  function mediaDuration(url, kind) {
+    return new Promise(res => {
+      const el = document.createElement(kind);
+      el.preload = 'metadata';
+      el.onloadedmetadata = () => res(isFinite(el.duration) ? Math.floor(el.duration) : null);
+      el.onerror = () => res(null);
+      el.src = url;
+      setTimeout(() => res(null), 6000);
+    });
+  }
+  const MAX_MB = 45;
+
   // ---------- Wizard ----------
   function open(app, { startPos = 0, onDone, onCancel }) {
     let items = [];
@@ -84,12 +120,30 @@ window.KQWizard = (() => {
           <textarea id="wlinks" rows="5" placeholder="https://www.youtube.com/watch?v=…&#10;https://youtu.be/…"></textarea>
           <p class="muted small">Eén link per regel. Titel en artiest worden automatisch opgezocht voor "Wie zingt dit?" en "Hoe heet dit nummer?".</p>
         </section>
+        <section class="card">
+          <h2>4. Eigen muziek en filmpjes</h2>
+          <label class="drop" id="wmdrop"><input id="wmedia" type="file" accept="audio/*,video/*" multiple hidden>
+            <b>Klik of sleep mp3's en video's hierheen</b><span class="muted small" id="wmcount">Nog niets gekozen</span></label>
+          <p class="muted small">Maximaal ${MAX_MB} MB per bestand. Bij mp3's worden titel en artiest uit het bestand gelezen (of uit de bestandsnaam "Artiest - Titel.mp3").</p>
+        </section>
         ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
         <div class="row wrap"><button class="btn big" id="wgo">Vragen maken</button><button class="btn ghost" id="wcancel">Annuleren</button></div>
       </main>`;
       let files = [];
       const setFiles = fl => { files = Array.from(fl).filter(f => f.type.startsWith('image/')); $('#wfcount').textContent = files.length ? `${files.length} foto's gekozen` : "Nog geen foto's gekozen"; };
       $('#wfiles').onchange = e => setFiles(e.target.files);
+      let media = [];
+      const setMedia = fl => {
+        const all = Array.from(fl).filter(f => /^(audio|video)\//.test(f.type));
+        const big = all.filter(f => f.size > MAX_MB * 1024 * 1024);
+        media = all.filter(f => f.size <= MAX_MB * 1024 * 1024);
+        $('#wmcount').textContent = (media.length ? `${media.length} bestand(en) gekozen` : 'Nog niets gekozen') + (big.length ? ` · ${big.length} te groot (>${MAX_MB} MB) overgeslagen` : '');
+      };
+      $('#wmedia').onchange = e => setMedia(e.target.files);
+      const md = $('#wmdrop');
+      md.addEventListener('dragover', e => { e.preventDefault(); md.classList.add('over'); });
+      md.addEventListener('dragleave', () => md.classList.remove('over'));
+      md.addEventListener('drop', e => { e.preventDefault(); md.classList.remove('over'); setMedia(e.dataTransfer.files); });
       const dz = $('#wdrop');
       dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
       dz.addEventListener('dragleave', () => dz.classList.remove('over'));
@@ -98,7 +152,7 @@ window.KQWizard = (() => {
       $('#wgo').onclick = async () => {
         localStorage.setItem('kq_names', $('#wnames').value);
         const links = $('#wlinks').value.split(/\s+/).map(ytId).filter(Boolean);
-        if (!files.length && !links.length) return stepOne('Kies minstens één foto of plak een YouTube-link.');
+        if (!files.length && !links.length && !media.length) return stepOne('Kies minstens één foto, YouTube-link of eigen bestand.');
         $('#wgo').disabled = true; $('#wgo').textContent = 'Bezig met analyseren…';
         const nm = names();
         items = [];
@@ -119,6 +173,22 @@ window.KQWizard = (() => {
           items.push({ src: 'yt', id, artist: sp.artist, song: sp.song, start, len: 20, kind: sp.artist ? 'zingt' : 'nummer',
             text: sp.artist ? 'Wie zingt dit?' : 'Hoe heet dit nummer?', fullTitle: infos[i].title });
         });
+        for (const f of media) {
+          const isVideo = f.type.startsWith('video/');
+          const url = URL.createObjectURL(f);
+          const dur = await mediaDuration(url, isVideo ? 'video' : 'audio');
+          if (isVideo) {
+            items.push({ src: 'video', file: f, preview: url, dur, start: 0, len: Math.min(dur || 20, 30), kind: nm.length >= 2 ? 'wie' : 'eigen', person: '',
+              text: nm.length >= 2 ? 'Wie zie je in dit filmpje?' : 'Wat gebeurt er in dit filmpje?', custom: ['', '', '', ''] });
+          } else {
+            const tag = await id3(f);
+            const fromName = splitTitle(f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' '), '');
+            const artist = tag.artist || (fromName.artist && fromName.song ? fromName.artist : '');
+            const song = tag.song || fromName.song || '';
+            items.push({ src: 'audio', file: f, preview: url, dur, start: dur && dur > 60 ? 30 : 0, len: Math.min(dur || 20, 20), artist, song,
+              kind: artist ? 'zingt' : 'nummer', text: artist ? 'Wie zingt dit?' : 'Hoe heet dit nummer?', custom: ['', '', '', ''] });
+          }
+        }
         stepTwo();
       };
     }
@@ -138,6 +208,21 @@ window.KQWizard = (() => {
           <div class="grid3"><label>Artiest<input data-f="artist" value="${esc(it.artist)}"></label><label>Nummer<input data-f="song" value="${esc(it.song)}"></label></div>
           <div class="grid3"><label>Begin (m:ss)<input data-f="start" value="${fmtSec(it.start)}"></label><label>Duur (sec)<input data-f="len" type="number" min="5" max="120" value="${it.len}"></label></div>
           ${it.fullTitle ? `<p class="muted small">YouTube: ${esc(it.fullTitle)}</p>` : '<p class="warn small">Titel niet gevonden, vul artiest en nummer zelf in.</p>'}`;
+      }
+      if (it.src === 'audio' || it.src === 'video') {
+        const kinds = it.src === 'audio' ? [['zingt', 'Wie zingt dit?'], ['nummer', 'Hoe heet dit nummer?'], ['eigen', 'Eigen vraag'], ['skip', 'Overslaan']]
+          : [['wie', 'Wie zie je in dit filmpje?'], ['eigen', 'Eigen vraag'], ['skip', 'Overslaan']];
+        const k = it.skip ? 'skip' : it.kind;
+        fields = `<label>Soort vraag<select data-f="kind">${kinds.map(([v, l]) => `<option value="${v}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          ${!it.skip && (k === 'zingt' || k === 'nummer') ? `<div class="grid3"><label>Artiest<input data-f="artist" value="${esc(it.artist)}"></label><label>Nummer<input data-f="song" value="${esc(it.song)}"></label></div>` : ''}
+          ${!it.skip && k === 'wie' ? `<label>Wie zie je?<select data-f="person"><option value="">Kies…</option>${nm.map(n => `<option ${it.person === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>` : ''}
+          ${!it.skip && k === 'eigen' ? `<p class="muted small">Eerste antwoord is het goede; de volgorde wordt gehusseld.</p>${[0, 1, 2, 3].map(j => `<input class="cust" data-c="${j}" value="${esc(it.custom[j])}" placeholder="${j ? 'Fout antwoord' + (j > 1 ? ' (optioneel)' : '') : 'Goed antwoord'}">`).join('')}` : ''}
+          ${!it.skip ? `<div class="grid3"><label>Begin (m:ss)<input data-f="start" value="${fmtSec(it.start)}"></label><label>Duur (sec)<input data-f="len" type="number" min="3" max="180" value="${it.len}"></label></div>
+          <p class="muted small">${esc(it.file.name)}${it.dur ? ` · ${fmtSec(it.dur)}` : ''} · ${(it.file.size / 1048576).toFixed(1)} MB</p>` : ''}`;
+        const prev = it.src === 'video' ? `<video src="${it.preview}#t=${it.start || 0.5}" muted playsinline preload="metadata"></video>` : `<img src="img/pack/noten.svg" alt="">`;
+        return `<li class="card wcard ${it.skip ? 'skipped' : ''}" data-i="${i}">${prev}
+          <div class="wfields">${it.skip ? '' : `<label>Vraag<input data-f="text" value="${esc(it.text)}"></label>`}${fields}
+          ${it.src === 'audio' && !it.skip ? `<audio controls preload="none" src="${it.preview}"></audio>` : ''}</div></li>`;
       }
       const thumb = it.src === 'foto' ? it.preview : `https://i.ytimg.com/vi/${it.id}/mqdefault.jpg`;
       return `<li class="card wcard ${it.skip ? 'skipped' : ''}" data-i="${i}">
@@ -166,6 +251,7 @@ window.KQWizard = (() => {
         </section>
       </main>`;
       $('#wback').onclick = () => stepOne();
+      $$('.wcard .cust').forEach(el => el.addEventListener('input', () => { items[el.closest('.wcard').dataset.i].custom[el.dataset.c] = el.value; }));
       $$('.wcard [data-f]').forEach(el => {
         const ev = el.tagName === 'SELECT' ? 'change' : 'input';
         el.addEventListener(ev, () => {
@@ -174,7 +260,9 @@ window.KQWizard = (() => {
             it.skip = el.value === 'skip';
             if (!it.skip) {
               it.kind = el.value;
-              it.text = { wie: 'Wie staat er op deze foto?', jaar: 'In welk jaar is deze foto gemaakt?', zingt: 'Wie zingt dit?', nummer: 'Hoe heet dit nummer?' }[it.kind];
+              it.text = it.kind === 'eigen' ? (it.src === 'video' ? 'Wat gebeurt er in dit filmpje?' : 'Wat hoor je?')
+                : it.kind === 'wie' && it.src === 'video' ? 'Wie zie je in dit filmpje?'
+                : { wie: 'Wie staat er op deze foto?', jaar: 'In welk jaar is deze foto gemaakt?', zingt: 'Wie zingt dit?', nummer: 'Hoe heet dit nummer?' }[it.kind];
             }
             stepTwo();
           } else if (f === 'start') it.start = toSec(el.value) ?? 0;
@@ -200,6 +288,30 @@ window.KQWizard = (() => {
         if (!it.year || it.year < 1900 || it.year > NOW) throw new Error('Vul bij elke jaartal-vraag een geldig jaar in.');
         const min = Math.max(1900, it.year - rand(6, 15)), max = Math.min(NOW, it.year + rand(4, 12));
         return { ...base, round: 'Fotojaren', type: 'slider', answers: [], correct: [it.year], slider_min: min, slider_max: Math.max(max, it.year + 1), slider_step: 1, margin: 1, time_limit: Math.max(time, 20) };
+      }
+      if (it.src === 'audio' || it.src === 'video') {
+        const start = it.start || 0;
+        const media = { media_type: it.src, video_start: start, video_end: start + (it.len || 20) };
+        if (it.kind === 'wie') {
+          if (!it.person) throw new Error('Kies bij elk filmpje met "Wie zie je?" de juiste persoon.');
+          const others = shuffle(nm.filter(n => n !== it.person)).slice(0, 3);
+          if (!others.length) throw new Error('Vul minstens 2 familienamen in.');
+          const answers = shuffle([it.person, ...others]);
+          return { ...base, ...media, round: 'Filmpjes', type: 'quiz', answers, correct: [answers.indexOf(it.person)] };
+        }
+        if (it.kind === 'eigen') {
+          const good = (it.custom[0] || '').trim(), wrong = it.custom.slice(1).map(x => (x || '').trim()).filter(Boolean);
+          if (!good || !wrong.length) throw new Error('Vul bij elke eigen vraag een goed en minstens één fout antwoord in.');
+          const answers = shuffle([good, ...wrong]);
+          return { ...base, ...media, round: it.src === 'video' ? 'Filmpjes' : 'Muziek', type: 'quiz', answers, correct: [answers.indexOf(good)] };
+        }
+        const key = it.kind === 'zingt' ? 'artist' : 'song';
+        const val = (it[key] || '').trim();
+        if (!val) throw new Error(`Vul bij elk muziekbestand ${key === 'artist' ? 'de artiest' : 'de titel'} in.`);
+        const fb = key === 'artist' ? FALLBACK_ARTISTS : FALLBACK_SONGS;
+        const pool = [...new Set([...all.filter(x => x !== it && x[key]).map(x => x[key]), ...shuffle(fb)])].filter(a => a.toLowerCase() !== val.toLowerCase());
+        const answers = shuffle([val, ...pool.slice(0, 3)]);
+        return { ...base, ...media, round: 'Muziek', type: 'quiz', answers, correct: [answers.indexOf(val)] };
       }
       // YouTube
       const start = it.start || 0, end = start + (it.len || 20);
@@ -235,6 +347,10 @@ window.KQWizard = (() => {
             }
             r.row.image_url = uploaded.get(r.it.file);
           }
+          if (r.it.src === 'audio' || r.it.src === 'video') {
+            prog.textContent = `${r.it.src === 'video' ? 'Filmpje' : 'Muziek'} uploaden: ${r.it.file.name} (${(r.it.file.size / 1048576).toFixed(1)} MB)…`;
+            r.row.media_url = await uploadMedia(r.it.file);
+          }
           r.row.position = startPos + n;
         }
         prog.textContent = 'Vragen opslaan…';
@@ -247,6 +363,14 @@ window.KQWizard = (() => {
         stepTwo('Opslaan mislukt: ' + (e.message || e));
       }
     }
+  }
+
+  async function uploadMedia(file) {
+    const ext = (file.name.match(/\.([a-z0-9]{2,4})$/i) || [, file.type.startsWith('video/') ? 'mp4' : 'mp3'])[1].toLowerCase();
+    const path = `media/${uid()}.${ext}`;
+    const { error } = await sb.storage.from(cfg.bucket).upload(path, file, { contentType: file.type || 'application/octet-stream' });
+    if (error) throw error;
+    return sb.storage.from(cfg.bucket).getPublicUrl(path).data.publicUrl;
   }
 
   async function uploadPhoto(file) {

@@ -52,3 +52,8 @@ alter table public.questions
   add column if not exists video_url text,
   add column if not exists video_start int,
   add column if not exists video_end int;
+
+-- Eigen muziek en filmpjes bij vragen
+alter table public.questions
+  add column if not exists media_url text,
+  add column if not exists media_type text;

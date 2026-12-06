@@ -64,7 +64,7 @@
       ${msg ? `<p class="note">${esc(msg)}</p>` : ''}
       <ol class="qlist">${list.map((q, i) => `<li class="card qrow">
         <div class="qinfo">
-          <span class="muted small">${i + 1}. ${esc(TYPE_LABELS[q.type] || q.type)}${q.round ? ' · ' + esc(q.round) : ''} · ${q.time_limit}s${q.points === 'double' ? ' · dubbel' : q.points === 'none' ? ' · geen punten' : ''}${q.image_url ? ' · foto' : ''}${q.video_url ? ' · video' : ''}</span>
+          <span class="muted small">${i + 1}. ${esc(TYPE_LABELS[q.type] || q.type)}${q.round ? ' · ' + esc(q.round) : ''} · ${q.time_limit}s${q.points === 'double' ? ' · dubbel' : q.points === 'none' ? ' · geen punten' : ''}${q.image_url ? ' · foto' : ''}${q.video_url ? ' · YouTube' : ''}${q.media_type === 'audio' ? ' · muziek' : q.media_type === 'video' ? ' · filmpje' : ''}</span>
           <span>${esc(q.text)}</span>
         </div>
         <div class="row">
@@ -145,7 +145,11 @@
             : `<label class="btn ghost filebtn">Foto toevoegen<input id="img" type="file" accept="image/*" hidden></label>`}
           <span id="imgstat" class="muted small"></span>
         </div>
-        <fieldset><legend>YouTube-fragment (optioneel)</legend>
+        ${q.media_url ? `<fieldset><legend>Eigen ${q.media_type === 'video' ? 'filmpje' : 'muziek'}</legend>
+          ${q.media_type === 'video' ? `<video src="${esc(q.media_url)}" controls preload="metadata" style="max-width:100%;border-radius:12px"></video>` : `<audio src="${esc(q.media_url)}" controls preload="none"></audio>`}
+          <p class="muted small">Het fragment loopt van de begin- tot de eindtijd hieronder.</p>
+          <button type="button" class="btn ghost sm danger" id="rmmedia">Bestand loskoppelen</button></fieldset>` : ''}
+        <fieldset><legend>${q.media_url ? 'Fragment' : 'YouTube-fragment (optioneel)'}</legend>
           <label>Link<input name="video" value="${esc(q.video_url || '')}" placeholder="https://www.youtube.com/watch?v=…"></label>
           <div class="grid3">
             <label>Begin (m:ss)<input name="vstart" value="${esc(fmtSec(q.video_start))}" placeholder="0:00" inputmode="numeric"></label>
@@ -177,6 +181,7 @@
     };
     f.onsubmit = e => { e.preventDefault(); saveQ(); };
     $('#cancel').onclick = () => { editing = null; renderList(); };
+    $('#rmmedia') && ($('#rmmedia').onclick = () => { readForm(); editing.media_url = null; editing.media_type = null; renderForm(); });
     $('#rmimg') && ($('#rmimg').onclick = () => { readForm(); editing.image_url = null; renderForm(); });
     $('#img') && ($('#img').onchange = e => uploadImage(e.target.files[0]));
   }
@@ -217,6 +222,7 @@
   function validate(q) {
     if (!q.text) return 'Vul de vraag in.';
     if (q.video_url && !ytId(q.video_url)) return 'Dit is geen geldige YouTube-link.';
+    if (q.video_url && q.media_url) return 'Kies óf een YouTube-link óf een eigen bestand, niet allebei.';
     if (q.video_end != null && q.video_start != null && q.video_end <= q.video_start) return 'Het einde van het fragment moet na het begin liggen.';
     if (q.type === 'quiz') {
       if (q.answers.length < 2) return 'Vul minimaal 2 antwoorden in.';
@@ -237,7 +243,8 @@
       slider_min: q.type === 'slider' ? q.slider_min : null, slider_max: q.type === 'slider' ? q.slider_max : null,
       slider_step: q.type === 'slider' ? q.slider_step : null, margin: q.type === 'slider' ? q.margin : 0,
       time_limit: q.time_limit, points: q.points,
-      video_url: q.video_url || null, video_start: q.video_start ?? null, video_end: q.video_end ?? null };
+      video_url: q.video_url || null, video_start: q.video_start ?? null, video_end: q.video_end ?? null,
+      media_url: q.media_url || null, media_type: q.media_url ? (q.media_type || null) : null };
   }
 
   async function saveQ() {

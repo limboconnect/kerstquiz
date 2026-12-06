@@ -59,7 +59,7 @@
   function publicQ(q) {
     return { type: q.type, text: q.text, image_url: q.image_url || null, answers: q.answers,
       slider_min: q.slider_min, slider_max: q.slider_max, slider_step: q.slider_step,
-      time_limit: q.time_limit, points: q.points, round: q.round || '' };
+      time_limit: q.time_limit, points: q.points, round: q.round || '', media_type: q.media_url ? q.media_type : (q.video_url ? 'video' : null) };
   }
   function sendState() {
     const st = { phase: S.phase, pin: S.pin, qi: S.qi, total: S.questions.length,
@@ -153,7 +153,7 @@
     S.answers = {};
     S.results = null;
     ha('question', { number: S.qi + 1, total: S.questions.length });
-    if (ytId(cur().video_url)) return startVideo();
+    if (ytId(cur().video_url) || cur().media_url) return startVideo();
     startIntro();
   }
 
@@ -195,8 +195,32 @@
     sendState();
   }
   let videoPoll = null;
+  let mediaEl = null;
+  function mountMedia() {
+    const q = cur(), start = Number(q.video_start) || 0, end = Number(q.video_end) || 0;
+    const isVideo = q.media_type === 'video';
+    const holder = $('#yt');
+    if (!holder) return;
+    holder.outerHTML = isVideo
+      ? `<video id="mediaEl" class="ytframe" src="${esc(q.media_url)}#t=${start}" playsinline preload="auto"></video>`
+      : `<div id="yt" class="audiovis"><img src="img/pack/noten.svg" alt=""><div class="eq">${'<i></i>'.repeat(9)}</div><audio id="mediaEl" src="${esc(q.media_url)}#t=${start}" preload="auto"></audio></div>`;
+    const el = mediaEl = $('#mediaEl');
+    let started = false;
+    el.addEventListener('playing', () => { started = true; hideVideoHint(); document.body.classList.add('playing'); });
+    el.addEventListener('pause', () => document.body.classList.remove('playing'));
+    el.addEventListener('timeupdate', () => { if (mediaEl === el && end > start && el.currentTime >= end) videoDone(); });
+    el.addEventListener('ended', () => { if (mediaEl === el) videoDone(); });
+    el.addEventListener('error', () => { if (mediaEl === el) showVideoHint('error', 'bestand'); });
+    el.addEventListener('loadedmetadata', () => { if (Math.abs(el.currentTime - start) > 0.5) el.currentTime = start; }, { once: true });
+    clearTimeout(videoT);
+    videoT = setTimeout(videoDone, ((end > start ? end - start : 300) + 60) * 1000);
+    el.play().catch(() => {});
+    setTimeout(() => { if (!started && S.phase === 'video') showVideoHint('play'); }, 2500);
+  }
+
   async function mountVideo() {
     const q = cur(), id = ytId(q.video_url);
+    if (q.media_url) return mountMedia();
     const start = Number(q.video_start) || 0, end = Number(q.video_end) || 0;
     clearTimeout(videoT); clearInterval(videoPoll);
     // ruime noodrem (reclame + laden), het echte einde bewaken we via de speler zelf
@@ -237,9 +261,9 @@
     if (!el) return;
     if (kind === 'play') {
       el.innerHTML = `<button class="btn big" id="vplay">▶ Filmpje starten</button><p class="muted small">Zie je reclame? Klik in het filmpje op <b>Overslaan</b>.</p>`;
-      $('#vplay').onclick = () => { try { ytPlayer.unMute(); ytPlayer.playVideo(); } catch (e) { } hideVideoHint(); };
+      $('#vplay').onclick = () => { try { if (mediaEl) mediaEl.play(); else { ytPlayer.unMute(); ytPlayer.playVideo(); } } catch (e) { } hideVideoHint(); };
     } else {
-      el.innerHTML = `<p class="warn">Dit filmpje mag niet buiten YouTube worden afgespeeld (code ${esc(code)}). Kies in het beheer een andere video.</p><button class="btn" data-act="primary">Naar de vraag</button>`;
+      el.innerHTML = `<p class="warn">${code === 'bestand' ? 'Dit bestand kon niet worden afgespeeld.' : `Dit filmpje mag niet buiten YouTube worden afgespeeld (code ${esc(code)}). Kies in het beheer een andere video.`}</p><button class="btn" data-act="primary">Naar de vraag</button>`;
       bindCommon();
     }
     el.hidden = false;
@@ -248,6 +272,8 @@
   function videoDone() {
     clearTimeout(videoT); clearInterval(videoPoll);
     if (S.phase !== 'video') return;
+    if (mediaEl) { try { mediaEl.pause(); } catch (e) { } mediaEl = null; }
+    document.body.classList.remove('playing');
     try { ytPlayer && ytPlayer.destroy(); } catch (e) { }
     ytPlayer = null;
     startIntro();
@@ -575,9 +601,9 @@
 
   function renderVideo() {
     app.innerHTML = `<main class="screen videoscr">
-      ${topbar(qHeader() + ' · <b class="gold">Kijk goed!</b>')}
+      ${topbar(qHeader() + ` · <b class="gold">${cur().media_type === 'audio' ? 'Luister goed!' : 'Kijk goed!'}</b>`)}
       <div class="video"><div id="yt"></div><div id="vhint" class="vhint" hidden></div></div>
-      <footer class="tvfoot"><span class="muted">Na het fragment volgt de vraag. Reclame? Klik in het filmpje op <b>Overslaan</b>.</span><button class="btn big" data-act="primary">Naar de vraag</button></footer>
+      <footer class="tvfoot"><span class="muted">Na het fragment volgt de vraag.${cur().media_url ? '' : ' Reclame? Klik in het filmpje op <b>Overslaan</b>.'}</span><button class="btn big" data-act="primary">Naar de vraag</button></footer>
     </main>`;
     bindCommon();
     mountVideo();
@@ -732,7 +758,7 @@
       $$('.board .score').forEach(el => countUp(el, Number(el.dataset.from), Number(el.dataset.to)));
       $$('.board .fill').forEach(el => { el.style.width = el.dataset.to + '%'; });
       $$('.board .sled').forEach(el => { el.style.left = el.dataset.to + '%'; });
-      $('.scoreboard').classList.add('go');
+      $('.scoreboard')?.classList.add('go');
     }, 700);
     if (newLeader) setTimeout(() => { Sound.sting(); Sound.wow(); }, 900);
   }
