@@ -345,8 +345,24 @@
         ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
         <div class="row wrap"><button class="btn big" id="padd">Toevoegen</button><button class="btn ghost" id="pcancel">Annuleren</button></div>
       </section>
+      <section class="card">
+        <h2>Al toegevoegd zonder plaatjes?</h2>
+        <p class="muted small">Pakketvragen die al in je quiz staan krijgen hiermee alsnog hun illustratie.</p>
+        <button class="btn ghost" id="pimg">Plaatjes toevoegen aan bestaande vragen</button> <span id="pimgstat" class="muted small"></span>
+      </section>
     </main>`;
     $('#pcancel').onclick = () => renderList();
+    $('#pimg').onclick = async () => {
+      const byText = {};
+      Object.values(P).flat().forEach(it => { if (it.image_url) byText[it.text] = it.image_url; });
+      const todo = list.filter(qq => !qq.image_url && byText[qq.text]);
+      $('#pimgstat').textContent = todo.length ? `Bezig met ${todo.length} vragen…` : 'Geen vragen gevonden die een plaatje missen.';
+      for (const qq of todo) {
+        const { error } = await sb.from('questions').update({ image_url: byText[qq.text] }).eq('id', qq.id);
+        if (error) { $('#pimgstat').textContent = 'Mislukt: ' + error.message; return; }
+      }
+      if (todo.length) loadList();
+    };
     $('#padd').onclick = async () => {
       const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
       const time = Number($('#ptime').value);
