@@ -144,6 +144,7 @@
     render();
     Sound.lobby();
     ha('lobby', { pin: S.pin });
+    setTimeout(() => preloadVideo(0), 1500);
   }
 
   function nextQuestion() {
@@ -174,7 +175,7 @@
     const m = String(url || '').match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/);
     return m ? m[1] : null;
   }
-  let ytReady = null, ytPlayer = null, videoT = null;
+  let ytReady = null, videoT = null;
   function loadYT() {
     if (ytReady) return ytReady;
     ytReady = new Promise(res => {
@@ -218,6 +219,55 @@
     setTimeout(() => { if (!started && S.phase === 'video') showVideoHint('play'); }, 2500);
   }
 
+  // ---------- Eén blijvende YouTube-speler die vooraf (stil) laadt ----------
+  let yt = { player: null, ready: null, id: null, mode: 'idle', started: false, q: null };
+  function ytDock() {
+    let d = document.getElementById('ytdock');
+    if (!d) {
+      d = document.createElement('div');
+      d.id = 'ytdock'; d.className = 'ytdock';
+      d.innerHTML = '<div id="ytp"></div><div id="vhint" class="vhint" hidden></div>';
+      document.body.appendChild(d);
+    }
+    return d;
+  }
+  function ytCreate(id, start, end) {
+    ytDock();
+    yt.ready = new Promise(res => {
+      const vars = { autoplay: 1, mute: 1, controls: 1, rel: 0, playsinline: 1, start, origin: location.origin };
+      if (end > start) vars.end = end;
+      yt.player = new YT.Player('ytp', {
+        videoId: id, playerVars: vars,
+        events: {
+          onReady: e => { e.target.mute(); e.target.playVideo(); res(); },
+          onStateChange: e => ytState(e.data),
+          onError: e => { if (yt.mode === 'play') showVideoHint('error', e.data); else yt.id = null; }
+        }
+      });
+    });
+    return yt.ready;
+  }
+  function ytState(st) {
+    if (st === YT.PlayerState.PLAYING) {
+      if (yt.mode === 'preload') {
+        // inhoud speelt (eventuele reclame is voorbij): pauzeren op het beginpunt en wachten
+        yt.player.pauseVideo(); yt.player.seekTo(Number(yt.q.video_start) || 0, true); yt.mode = 'loaded';
+      } else if (yt.mode === 'play') { yt.started = true; hideVideoHint(); }
+    }
+    if (st === YT.PlayerState.ENDED && yt.mode === 'play') videoDone();
+  }
+  // Laad het filmpje van vraag qi alvast geluidloos in
+  async function preloadVideo(qi) {
+    const q = S.questions[qi], id = q && ytId(q.video_url);
+    if (!id || q.media_url || (yt.id === id && yt.mode !== 'idle')) return;
+    await loadYT();
+    if (!(window.YT && YT.Player)) return;
+    const start = Number(q.video_start) || 0, end = Number(q.video_end) || 0;
+    yt.id = id; yt.q = q; yt.mode = 'preload';
+    if (!yt.player) await ytCreate(id, start, end);
+    else { yt.player.mute(); yt.player.loadVideoById({ videoId: id, startSeconds: start, endSeconds: end > start ? end : undefined }); }
+  }
+
   async function mountVideo() {
     const q = cur(), id = ytId(q.video_url);
     if (q.media_url) return mountMedia();
@@ -226,56 +276,57 @@
     // ruime noodrem (reclame + laden), het echte einde bewaken we via de speler zelf
     videoT = setTimeout(videoDone, ((end > start ? end - start : 600) + 120) * 1000);
     await loadYT();
-    if (S.phase !== 'video' || !$('#yt')) return;
+    if (S.phase !== 'video') return;
     if (!(window.YT && YT.Player)) {
-      $('#yt').outerHTML = `<iframe class="ytframe" src="https://www.youtube.com/embed/${id}?autoplay=1&start=${start}${end ? '&end=' + end : ''}&rel=0" allow="autoplay; encrypted-media" allowfullscreen title="Videofragment"></iframe>`;
+      const holder = $('#yt');
+      if (holder) holder.outerHTML = `<iframe class="ytframe" src="https://www.youtube.com/embed/${id}?autoplay=1&start=${start}${end ? '&end=' + end : ''}&rel=0" allow="autoplay; encrypted-media" allowfullscreen title="Videofragment"></iframe>`;
       return;
     }
-    const vars = { autoplay: 1, controls: 1, rel: 0, playsinline: 1, start, origin: location.origin };
-    if (end > start) vars.end = end;
-    let started = false;
-    ytPlayer = new YT.Player('yt', {
-      videoId: id, playerVars: vars,
-      events: {
-        onReady: e => {
-          e.target.unMute(); e.target.setVolume(100); e.target.playVideo();
-          // speelt hij na 2,5 s nog niet? dan blokkeert de browser automatisch afspelen: toon een startknop
-          setTimeout(() => { if (!started && S.phase === 'video') showVideoHint('play'); }, 2500);
-          videoPoll = setInterval(() => {
-            if (S.phase !== 'video' || !ytPlayer || !ytPlayer.getCurrentTime) return clearInterval(videoPoll);
-            const st = ytPlayer.getPlayerState();
-            if (st === 1) { started = true; hideVideoHint(); }
-            if (end > start && st === 1 && ytPlayer.getCurrentTime() >= end - 0.2) videoDone();
-          }, 300);
-        },
-        onStateChange: e => {
-          if (e.data === YT.PlayerState.PLAYING) { started = true; hideVideoHint(); }
-          if (e.data === YT.PlayerState.ENDED) videoDone();
-        },
-        onError: e => showVideoHint('error', e.data)
-      }
-    });
+    const dock = ytDock();
+    if (yt.id !== id || !yt.player) {
+      yt.id = id; yt.q = q;
+      if (!yt.player) { yt.mode = 'play'; await ytCreate(id, start, end); }
+      else yt.player.loadVideoById({ videoId: id, startSeconds: start, endSeconds: end > start ? end : undefined });
+    }
+    yt.mode = 'play'; yt.started = false;
+    dock.classList.add('show');
+    await yt.ready;
+    if (S.phase !== 'video') return;
+    try {
+      yt.player.unMute(); yt.player.setVolume(100);
+      if (yt.player.getPlayerState() !== YT.PlayerState.PLAYING) { yt.player.seekTo(start, true); yt.player.playVideo(); }
+    } catch (e) { }
+    setTimeout(() => { if (!yt.started && S.phase === 'video') showVideoHint('play'); }, 2500);
+    videoPoll = setInterval(() => {
+      if (S.phase !== 'video' || yt.mode !== 'play') return clearInterval(videoPoll);
+      const st = yt.player.getPlayerState();
+      if (st === 1) { yt.started = true; hideVideoHint(); }
+      if (end > start && st === 1 && yt.player.getCurrentTime() >= end - 0.2) videoDone();
+    }, 300);
   }
+  function hintEl() { return cur()?.media_url ? $('#app #vhint') : $('#ytdock #vhint'); }
   function showVideoHint(kind, code) {
-    const el = $('#vhint');
+    const el = hintEl();
     if (!el) return;
     if (kind === 'play') {
       el.innerHTML = `<button class="btn big" id="vplay">▶ Filmpje starten</button><p class="muted small">Zie je reclame? Klik in het filmpje op <b>Overslaan</b>.</p>`;
-      $('#vplay').onclick = () => { try { if (mediaEl) mediaEl.play(); else { ytPlayer.unMute(); ytPlayer.playVideo(); } } catch (e) { } hideVideoHint(); };
+      $('#vplay').onclick = () => { try { if (mediaEl) mediaEl.play(); else { yt.player.unMute(); yt.player.playVideo(); } } catch (e) { } hideVideoHint(); };
     } else {
       el.innerHTML = `<p class="warn">${code === 'bestand' ? 'Dit bestand kon niet worden afgespeeld.' : `Dit filmpje mag niet buiten YouTube worden afgespeeld (code ${esc(code)}). Kies in het beheer een andere video.`}</p><button class="btn" data-act="primary">Naar de vraag</button>`;
       bindCommon();
     }
     el.hidden = false;
   }
-  function hideVideoHint() { const el = $('#vhint'); if (el) el.hidden = true; }
+  function hideVideoHint() { document.querySelectorAll('#vhint').forEach(el => { el.hidden = true; }); }
   function videoDone() {
     clearTimeout(videoT); clearInterval(videoPoll);
     if (S.phase !== 'video') return;
     if (mediaEl) { try { mediaEl.pause(); } catch (e) { } mediaEl = null; }
     document.body.classList.remove('playing');
-    try { ytPlayer && ytPlayer.destroy(); } catch (e) { }
-    ytPlayer = null;
+    if (yt.player && yt.mode === 'play') { try { yt.player.pauseVideo(); yt.player.mute(); } catch (e) { } }
+    yt.mode = 'idle'; yt.id = null;
+    document.getElementById('ytdock')?.classList.remove('show');
+    hideVideoHint();
     startIntro();
   }
 
@@ -367,6 +418,7 @@
       if (S.phase !== 'suspense') return;
       S.phase = 'reveal';
       save();
+      preloadVideo(S.qi + 1);
       Sound.reveal();
       render();
       sendState();
@@ -602,7 +654,7 @@
   function renderVideo() {
     app.innerHTML = `<main class="screen videoscr">
       ${topbar(qHeader() + ` · <b class="gold">${cur().media_type === 'audio' ? 'Luister goed!' : 'Kijk goed!'}</b>`)}
-      <div class="video"><div id="yt"></div><div id="vhint" class="vhint" hidden></div></div>
+      <div class="video">${cur().media_url ? '<div id="yt"></div><div id="vhint" class="vhint" hidden></div>' : ''}</div>
       <footer class="tvfoot"><span class="muted">Na het fragment volgt de vraag.${cur().media_url ? '' : ' Reclame? Klik in het filmpje op <b>Overslaan</b>.'}</span><button class="btn big" data-act="primary">Naar de vraag</button></footer>
     </main>`;
     bindCommon();
@@ -816,8 +868,9 @@
   }
   function stopRunning() {
     clearInterval(tick); clearTimeout(introT); clearTimeout(videoT);
-    try { ytPlayer && ytPlayer.destroy(); } catch (e) { }
-    ytPlayer = null;
+    if (yt.player) { try { yt.player.pauseVideo(); yt.player.mute(); } catch (e) { } }
+    yt.mode = 'idle'; yt.id = null;
+    document.getElementById('ytdock')?.classList.remove('show');
     document.body.classList.remove('hurry');
   }
 
