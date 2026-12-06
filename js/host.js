@@ -350,7 +350,7 @@
   async function loadTracks() {
     try {
       // standaard: muziek die in de site zelf zit; eigen uploads gaan voor
-      const t = { lobby: 'music/lobby.mp3', podium: 'music/podium.mp3' };
+      const t = { lobby: 'music/lobby.mp3', vraag: 'music/vraag.mp3', podium: 'music/podium.mp3' };
       Sound.setTracks(t);
       const { data, error } = await sb.storage.from(KQ.cfg.bucket).list('muziek');
       if (error || !data) return;

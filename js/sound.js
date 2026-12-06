@@ -35,10 +35,33 @@ window.Sound = (() => {
       const rev = ctx.createConvolver(); rev.buffer = makeImpulse(2.6, 3);
       wet = ctx.createGain(); wet.gain.value = 0.32;
       wet.connect(rev); rev.connect(master);
+      setTimeout(preload, 0);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return true;
   }
+  // ---------- Geluidsfragmenten (Pixabay, zie README) ----------
+  const base = (document.currentScript && document.currentScript.src) ? new URL('../music/sfx/', document.currentScript.src).href : 'music/sfx/';
+  const SFX = ['goed', 'fout', 'trom', 'applaus', 'pop'];
+  const buffers = {};
+  let preloading = null;
+  function preload() {
+    if (preloading || !init()) return preloading;
+    preloading = Promise.all(SFX.map(k => fetch(base + k + '.mp3').then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+      .then(ab => new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej))).then(b => { buffers[k] = b; }).catch(() => { })));
+    return preloading;
+  }
+  function playBuf(k, { vol = 1, stopAfter = 0 } = {}) {
+    if (!buffers[k] || !init()) return null;
+    const src = ctx.createBufferSource(); src.buffer = buffers[k];
+    const g = ctx.createGain(); g.gain.value = vol;
+    src.connect(g); g.connect(master);
+    const t = ctx.currentTime + 0.01;
+    src.start(t);
+    if (stopAfter) { g.gain.setValueAtTime(vol, t + stopAfter - 0.25); g.gain.linearRampToValueAtTime(0.0001, t + stopAfter); src.stop(t + stopAfter + 0.05); }
+    return src;
+  }
+
   // Een "bestemming" stuurt naar droog + galm
   function out(dest) { return dest || dry; }
   function send(node, dest) { node.connect(out(dest)); node.connect(wet); }
@@ -196,6 +219,11 @@ window.Sound = (() => {
   function drumroll(seconds = 3.4, hit = true) {
     if (!init()) return;
     const t0 = ctx.currentTime + 0.05;
+    if (buffers.trom) {
+      playBuf('trom', { vol: 0.9, stopAfter: seconds + 0.15 });
+      if (hit) { kick(t0 + seconds, 0.6); noise(t0 + seconds, 1.4, 0.3, null, { hp: 3000 }); }
+      return;
+    }
     for (let t = 0; t < seconds; t += 0.045) {
       const v = 0.04 + 0.22 * (t / seconds);
       noise(t0 + t, 0.06, v, null, { bp: 1800 });
@@ -227,6 +255,7 @@ window.Sound = (() => {
   }
   function fanfare() {
     if (!init()) return;
+    playBuf('applaus', { vol: 0.8 });
     if (tracks.podium) { playFile(tracks.podium, { loop: false, volume: 0.9 }); return; }
     const t = ctx.currentTime + 0.05;
     const notes = [['G4', 0, .22], ['C5', .22, .22], ['E5', .44, .22], ['G5', .66, 1.1], ['E5', 1.8, .2], ['G5', 2.0, 1.8]];
@@ -245,7 +274,7 @@ window.Sound = (() => {
     notes.forEach((n, i) => bell(N(n), t + i * step, 0.6, vol));
   }
   const fx = {
-    join: () => { if (!init()) return; const t = ctx.currentTime + 0.01; bell(N('G5'), t, 0.7, 0.14); bell(N('D6'), t + 0.08, 0.7, 0.1); },
+    join: () => { if (!init()) return; if (playBuf('pop', { vol: 0.9 })) return; const t = ctx.currentTime + 0.01; bell(N('G5'), t, 0.7, 0.14); bell(N('D6'), t + 0.08, 0.7, 0.1); },
     tick: () => { if (!init()) return; osc('square', 1500, ctx.currentTime + 0.01, 0.05, 0.05); },
     whoosh: () => {
       if (!init()) return;
@@ -258,9 +287,10 @@ window.Sound = (() => {
       s.start(t); s.stop(t + 0.9);
       bell(N('C6'), t + 0.55, 1.2, 0.1); bell(N('G6'), t + 0.62, 1.2, 0.06);
     },
-    correct: () => seq(['C5', 'E5', 'G5', 'C6'], 0.08, 0.14),
+    correct: () => { if (!playBuf('goed', { vol: 0.9 })) seq(['C5', 'E5', 'G5', 'C6'], 0.08, 0.14); },
     wrong: () => {
       if (!init()) return;
+      if (playBuf('fout', { vol: 0.8 })) return;
       const t = ctx.currentTime + 0.02;
       ['E3', 'C3'].forEach((n, i) => osc('sawtooth', N(n), t + i * 0.2, 0.45, 0.06, null, { filter: 800 }));
     },
@@ -287,5 +317,5 @@ window.Sound = (() => {
   }
   function setTracks(t) { tracks = t || {}; }
 
-  return { init, lobby, question, stopLoop, setMuted, setTracks, isMuted: () => muted, ...fx };
+  return { init, preload, lobby, question, stopLoop, setMuted, setTracks, isMuted: () => muted, ...fx };
 })();

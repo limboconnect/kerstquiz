@@ -97,3 +97,18 @@ Statische site (GitHub Pages) met Supabase:
 Lezen mag iedereen. Schrijven mag alleen de ingelogde beheerder (Row Level Security).
 
 Alle muziek en geluiden worden in de browser zelf gemaakt, er zijn dus geen geluidsbestanden nodig. De lobbymuziek is Jingle Bells, en die is vrij van rechten.
+
+## Muziek en geluiden
+
+Alle bestanden komen van [Pixabay](https://pixabay.com) en vallen onder de Pixabay Content License (gratis te gebruiken).
+
+| Bestand | Gebruik | Pixabay-titel |
+|---|---|---|
+| `music/lobby.mp3` | Lobby | Christmas Tune (twisterium) |
+| `music/podium.mp3` | Podium | Emotional (miromaxmusic) |
+| `music/vraag.mp3` | Tijdens de vraag | quiz game music loop BPM 90 (freesound_community) |
+| `music/sfx/goed.mp3` | Goed antwoord | correct answer bells (cartoon_music) |
+| `music/sfx/fout.mp3` | Fout antwoord | wrong answer (universfield) |
+| `music/sfx/trom.mp3` | Tromgeroffel | drum roll sound effect |
+| `music/sfx/applaus.mp3` | Applaus bij het podium | applause cheer (driken5482) |
+| `music/sfx/pop.mp3` | Speler doet mee | bubble pop 06 (universfield) |
