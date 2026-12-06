@@ -226,7 +226,7 @@
     if (!d) {
       d = document.createElement('div');
       d.id = 'ytdock'; d.className = 'ytdock';
-      d.innerHTML = '<div id="ytp"></div><div class="blindcover" style="position:absolute;inset:0;z-index:3;display:none;border-radius:18px;overflow:hidden;background:#3a0c09"><img src="img/pack/noten.svg" alt="" style="width:100%;height:100%;object-fit:cover;display:block"><div class="eq">' + '<i></i>'.repeat(9) + '</div></div><div id="vhint" class="vhint" hidden></div>';
+      d.innerHTML = '<div id="ytp"></div><div class="titlemask" title="" style="position:absolute;left:0;right:0;top:0;height:clamp(56px,11%,84px);background:#000;border-radius:18px 18px 0 0;z-index:2"></div><div class="blindcover" style="position:absolute;inset:0;z-index:3;display:none;border-radius:18px;overflow:hidden;background:#3a0c09"><img src="img/pack/noten.svg" alt="" style="width:100%;height:100%;object-fit:cover;display:block"><div class="eq">' + '<i></i>'.repeat(9) + '</div></div><div id="vhint" class="vhint" hidden></div>';
       d.style.cssText = 'position:fixed;left:50%;top:calc(50% - 1vh);transform:translate(-50%,-50%);z-index:3;width:min(92vw,calc((100dvh - 24vh) * 16 / 9));aspect-ratio:16/9;opacity:0;pointer-events:none';
       document.body.appendChild(d);
     }
