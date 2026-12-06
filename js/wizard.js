@@ -315,7 +315,7 @@ window.KQWizard = (() => {
       }
       // YouTube
       const start = it.start || 0, end = start + (it.len || 20);
-      const video = { video_url: 'https://www.youtube.com/watch?v=' + it.id, video_start: start, video_end: end };
+      const video = { video_url: 'https://www.youtube.com/watch?v=' + it.id, video_start: start, video_end: end, media_type: 'audio' };
       if (it.kind === 'zingt') {
         if (!it.artist) throw new Error('Vul bij elke "Wie zingt dit?" de artiest in.');
         const pool = [...new Set([...all.filter(x => x.src === 'yt' && x.artist && x.artist !== it.artist).map(x => x.artist), ...shuffle(FALLBACK_ARTISTS)])].filter(a => a.toLowerCase() !== it.artist.toLowerCase());

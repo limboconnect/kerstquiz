@@ -125,12 +125,30 @@ window.KQPacks = (() => {
   PACKS['Muziek (YouTube)'] = SONGS.map(([artist, song, year, id], i) => {
     const others = SONGS.filter((_, j) => j !== i);
     const pick = (k, n) => [1, 4, 9].map(d => others[(i * 7 + d) % others.length][k]).filter((v, x, a) => a.indexOf(v) === x).slice(0, n);
-    const video = { video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 40, video_end: 60 };
+    const video = { video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 40, video_end: 60, media_type: 'audio' };
     const kind = year ? i % 3 : 0;
     if (kind === 0) return { ...q('Wie zingt dit?', artist, ...pick(0, 3)), ...video };
     if (kind === 1) return { ...q('Hoe heet dit nummer?', song, ...pick(1, 3)), ...video };
     return { ...num(`Uit welk jaar komt "${song}" van ${artist}?`, year, year - 12 - (i % 5), Math.min(2026, year + 9 + (i % 4)), 2), ...video };
   });
+
+  // ---------- Beroemde citaten: korte YouTube-fragmenten, alleen geluid ----------
+  const yt = (id, start, end) => ({ video_url: 'https://www.youtube.com/watch?v=' + id, video_start: start, video_end: end, media_type: 'audio' });
+  const FILM = 'Uit welke film komt dit beroemde citaat?';
+  PACKS['Beroemde citaten (YouTube)'] = [
+    { ...q(FILM, 'The Terminator', 'RoboCop', 'Predator', 'Total Recall'), ...yt('SZdVWKM1ILs', 0, 12) },
+    { ...q(FILM, 'Star Wars', 'Star Trek', 'Indiana Jones', 'Back to the Future'), ...yt('D9XYKY4Km20', 0, 8) },
+    { ...q(FILM, 'Apollo 13', 'Armageddon', 'Gravity', 'The Martian'), ...yt('Bti9_deF5gs', 0, 29) },
+    { ...q(FILM, 'Jaws', 'Titanic', 'The Abyss', 'Moby Dick'), ...yt('V_zFG9S8MFs', 0, 11) },
+    { ...q(FILM, 'Terminator 2', 'Rambo', 'Die Hard', 'Lethal Weapon'), ...yt('D9HSPW6lMHM', 0, 25) },
+    { ...q(FILM, 'Titanic', 'The Wolf of Wall Street', 'Pirates of the Caribbean', 'The Great Gatsby'), ...yt('mtm3FmsErhI', 0, 6) },
+    { ...q(FILM, 'Forrest Gump', 'Cast Away', 'The Green Mile', 'Big'), ...yt('RmTEEVH8GIY', 0, 12) },
+    { ...q('Uit welke kerstfilm komt dit citaat?', 'Home Alone', 'Elf', 'The Grinch', 'Love Actually'), ...yt('-nHNHIDduH4', 0, 35) },
+    { ...q(FILM, 'E.T.', 'Close Encounters', 'Alien', 'Gremlins'), ...yt('ostV7VaBUb4', 0, 5) },
+    { ...q('Wie zei dit?', 'Neil Armstrong', 'Buzz Aldrin', 'John Glenn', 'Joeri Gagarin'), ...yt('2YdhghTtBZk', 0, 16) },
+    { ...q('Wie hield deze beroemde toespraak?', 'Martin Luther King', 'Nelson Mandela', 'Malcolm X', 'John F. Kennedy'), ...yt('FYbtjHIoy1w', 0, null) },
+    { ...q('Wie zei dit in Berlijn?', 'John F. Kennedy', 'Ronald Reagan', 'Richard Nixon', 'Willy Brandt'), ...yt('2Ha9GJwlus8', 0, 20) }
+  ];
 
   // Bij elke vraag een eigen illustratie (img/pack/*.svg), in dezelfde volgorde als hierboven
   const IMG = {"Verkeer": ["bebouwdekom", "snelweg", "kruispunt", "vraagbord", "glas", "glas", "fietstelefoon", "bordfiets", "band", "lesauto", "scooter", "haaientanden", "rotonde", "vraagbord", "stoplicht"], "Geschiedenis": ["muur", "maan", "raket", "vliegtuig", "kroon", "dijk", "zwaarden", "zeilschip", "mayflower", "fakkel", "napoleonhoed", "euro", "piramide", "titanic", "dagboek"], "Techniek": ["bliksem", "stopcontact", "sinus", "led", "lamp", "binair", "weerstand", "webglobe", "multimeter", "chip", "zonnepaneel", "omvormer", "smartphone", "meter", "atoom"], "Aardrijkskunde": ["kangoeroe", "berg", "nlkaart", "heuvel", "heuvel", "brug", "piramide", "esdoorn", "golven", "nlkaart", "globe", "rivier", "hangbrug", "globe", "kaartpin"], "Kerst": ["rendier", "kerstmuts", "boek", "noten", "huis", "microfoon", "stol", "kerstboom", "kerstboom", "kalender"], "Sport": ["voetbal", "fakkel", "medaille", "schoen", "tennisbal", "racket", "schaats", "racewagen", "golfvlag", "shuttle"]};

@@ -157,6 +157,7 @@
             <label>Begin (m:ss)<input name="vstart" value="${esc(fmtSec(q.video_start))}" placeholder="0:00" inputmode="numeric"></label>
             <label>Einde (m:ss)<input name="vend" value="${esc(fmtSec(q.video_end))}" placeholder="bijv. 0:45" inputmode="numeric"></label>
           </div>
+          ${q.media_url ? '' : `<label class="chk"><input type="checkbox" name="audioonly" ${q.media_type === 'audio' ? 'checked' : ''}> Alleen geluid (beeld afdekken, handig bij "wie zingt dit?")</label>`}
           <p class="muted small">Het fragment speelt eerst op de tv, daarna verschijnt de vraag. Laat einde leeg om tot het eind te spelen.</p>
         </fieldset>
         ${specific}
@@ -197,6 +198,7 @@
     q.time_limit = Number(f.time.value);
     q.points = f.points.value;
     q.video_url = f.video.value.trim();
+    if (!q.media_url) q.media_type = q.video_url && f.audioonly?.checked ? 'audio' : null;
     q.video_start = toSec(f.vstart.value);
     q.video_end = toSec(f.vend.value);
     // tijd uit de link (&t=83 of ?t=1m23s) als begin gebruiken
@@ -246,7 +248,7 @@
       slider_step: q.type === 'slider' ? q.slider_step : null, margin: q.type === 'slider' ? q.margin : 0,
       time_limit: q.time_limit, points: q.points,
       video_url: q.video_url || null, video_start: q.video_start ?? null, video_end: q.video_end ?? null,
-      media_url: q.media_url || null, media_type: q.media_url ? (q.media_type || null) : null };
+      media_url: q.media_url || null, media_type: (q.media_url || q.video_url) ? (q.media_type || null) : null };
   }
 
   async function saveQ() {

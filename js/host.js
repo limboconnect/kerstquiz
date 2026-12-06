@@ -59,7 +59,7 @@
   function publicQ(q) {
     return { type: q.type, text: q.text, image_url: q.image_url || null, answers: q.answers,
       slider_min: q.slider_min, slider_max: q.slider_max, slider_step: q.slider_step,
-      time_limit: q.time_limit, points: q.points, round: q.round || '', media_type: q.media_url ? q.media_type : (q.video_url ? 'video' : null) };
+      time_limit: q.time_limit, points: q.points, round: q.round || '', media_type: q.media_type || (q.video_url ? 'video' : null) };
   }
   function sendState() {
     const st = { phase: S.phase, pin: S.pin, qi: S.qi, total: S.questions.length,
@@ -226,7 +226,7 @@
     if (!d) {
       d = document.createElement('div');
       d.id = 'ytdock'; d.className = 'ytdock';
-      d.innerHTML = '<div id="ytp"></div><div id="vhint" class="vhint" hidden></div>';
+      d.innerHTML = '<div id="ytp"></div><div class="blindcover"><img src="img/pack/noten.svg" alt=""><div class="eq">' + '<i></i>'.repeat(9) + '</div></div><div id="vhint" class="vhint" hidden></div>';
       document.body.appendChild(d);
     }
     return d;
@@ -252,7 +252,7 @@
       if (yt.mode === 'preload') {
         // inhoud speelt (eventuele reclame is voorbij): pauzeren op het beginpunt en wachten
         yt.player.pauseVideo(); yt.player.seekTo(Number(yt.q.video_start) || 0, true); yt.mode = 'loaded';
-      } else if (yt.mode === 'play') { yt.started = true; hideVideoHint(); }
+      } else if (yt.mode === 'play') { yt.started = true; hideVideoHint(); document.body.classList.add('playing'); }
     }
     if (st === YT.PlayerState.ENDED && yt.mode === 'play') videoDone();
   }
@@ -289,6 +289,7 @@
       else yt.player.loadVideoById({ videoId: id, startSeconds: start, endSeconds: end > start ? end : undefined });
     }
     yt.mode = 'play'; yt.started = false;
+    dock.classList.toggle('blind', q.media_type === 'audio');
     dock.classList.add('show');
     await yt.ready;
     if (S.phase !== 'video') return;
@@ -325,7 +326,8 @@
     document.body.classList.remove('playing');
     if (yt.player && yt.mode === 'play') { try { yt.player.pauseVideo(); yt.player.mute(); } catch (e) { } }
     yt.mode = 'idle'; yt.id = null;
-    document.getElementById('ytdock')?.classList.remove('show');
+    document.getElementById('ytdock')?.classList.remove('show', 'blind');
+    document.body.classList.remove('playing');
     hideVideoHint();
     startIntro();
   }
@@ -655,9 +657,12 @@
     app.innerHTML = `<main class="screen videoscr">
       ${topbar(qHeader() + ` · <b class="gold">${cur().media_type === 'audio' ? 'Luister goed!' : 'Kijk goed!'}</b>`)}
       <div class="video">${cur().media_url ? '<div id="yt"></div><div id="vhint" class="vhint" hidden></div>' : ''}</div>
-      <footer class="tvfoot"><span class="muted">Na het fragment volgt de vraag.${cur().media_url ? '' : ' Reclame? Klik in het filmpje op <b>Overslaan</b>.'}</span><button class="btn big" data-act="primary">Naar de vraag</button></footer>
+      <footer class="tvfoot"><span class="muted">Na het fragment volgt de vraag.${cur().media_url ? '' : ' Reclame? Klik in het filmpje op <b>Overslaan</b>.'}
+        ${!cur().media_url && cur().media_type === 'audio' ? '<button class="btn ghost sm" id="peek">Beeld tonen</button>' : ''}</span><button class="btn big" data-act="primary">Naar de vraag</button></footer>
     </main>`;
     bindCommon();
+    const pk = $('#peek');
+    if (pk) pk.onclick = () => { const d = document.getElementById('ytdock'); d?.classList.toggle('blind'); pk.textContent = d?.classList.contains('blind') ? 'Beeld tonen' : 'Beeld verbergen'; };
     mountVideo();
   }
 
@@ -870,7 +875,8 @@
     clearInterval(tick); clearTimeout(introT); clearTimeout(videoT);
     if (yt.player) { try { yt.player.pauseVideo(); yt.player.mute(); } catch (e) { } }
     yt.mode = 'idle'; yt.id = null;
-    document.getElementById('ytdock')?.classList.remove('show');
+    document.getElementById('ytdock')?.classList.remove('show', 'blind');
+    document.body.classList.remove('playing');
     document.body.classList.remove('hurry');
   }
 
