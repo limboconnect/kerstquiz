@@ -39,3 +39,10 @@ create policy "kerstquiz fotos uploaden" on storage.objects for insert to authen
 
 drop policy if exists "kerstquiz fotos verwijderen" on storage.objects;
 create policy "kerstquiz fotos verwijderen" on storage.objects for delete to authenticated using (bucket_id = 'kerstquiz');
+
+-- Muziek en foto's: lezen/lijsten (voor het tv-scherm) en vervangen (beheerder)
+drop policy if exists "kerstquiz bestanden lezen" on storage.objects;
+create policy "kerstquiz bestanden lezen" on storage.objects for select using (bucket_id = 'kerstquiz');
+
+drop policy if exists "kerstquiz bestanden bijwerken" on storage.objects;
+create policy "kerstquiz bestanden bijwerken" on storage.objects for update to authenticated using (bucket_id = 'kerstquiz') with check (bucket_id = 'kerstquiz');

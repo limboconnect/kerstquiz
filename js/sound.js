@@ -1,13 +1,25 @@
-// Muziek en geluidseffecten, volledig gegenereerd met Web Audio (geen geluidsbestanden nodig).
-// Lobbymuziek: "Jingle Bells" (1857, publiek domein).
+// Muziek en geluidseffecten.
+// - Eigen muziekbestanden (geüpload via beheer) hebben voorrang.
+// - Anders: in de browser gegenereerde muziek met galm. Lobby = "Jingle Bells" (1857, publiek domein).
 window.Sound = (() => {
-  let ctx = null, master = null, bus = null, loopTimer = null;
+  let ctx = null, master = null, dry = null, wet = null, bus = null, loopTimer = null;
   let muted = localStorage.getItem('kq_muted') === '1';
-  const N = {
-    A2: 110, C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196, A3: 220, B3: 246.94,
-    C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392, A4: 440, B4: 493.88,
-    C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880, C6: 1046.5
-  };
+  let tracks = {};           // { lobby: url, vraag: url, podium: url }
+  let audioEl = null;        // speelt een eigen muziekbestand
+  const VOL = 0.5;
+
+  const F = n => 440 * Math.pow(2, (n - 69) / 12);       // MIDI-nummer -> frequentie
+  const NOTE = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
+  const N = name => { const m = name.match(/^([A-G]#?)(\d)$/); return F(12 * (Number(m[2]) + 1) + NOTE[m[1]]); };
+
+  function makeImpulse(seconds, decay) {
+    const len = ctx.sampleRate * seconds, buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+    return buf;
+  }
 
   function init() {
     if (!ctx) {
@@ -15,142 +27,239 @@ window.Sound = (() => {
       if (!AC) return false;
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = muted ? 0 : 0.35;
-      master.connect(ctx.destination);
+      master.gain.value = muted ? 0 : VOL;
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.ratio.value = 3;
+      master.connect(comp); comp.connect(ctx.destination);
+      dry = ctx.createGain(); dry.gain.value = 0.85; dry.connect(master);
+      const rev = ctx.createConvolver(); rev.buffer = makeImpulse(2.6, 3);
+      wet = ctx.createGain(); wet.gain.value = 0.32;
+      wet.connect(rev); rev.connect(master);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return true;
   }
+  // Een "bestemming" stuurt naar droog + galm
+  function out(dest) { return dest || dry; }
+  function send(node, dest) { node.connect(out(dest)); node.connect(wet); }
 
-  function tone(freq, t, dur, { type = 'triangle', vol = 0.3, dest } = {}) {
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
+  function env(t, a, peak, dur) {
+    const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(peak, t + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(dest || master);
+    return g;
+  }
+  function osc(type, freq, t, dur, vol, dest, { attack = 0.01, detune = 0, filter } = {}) {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t); o.detune.value = detune;
+    const g = env(t, attack, vol, dur);
+    let node = o;
+    if (filter) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = filter; o.connect(f); node = f; }
+    node.connect(g); send(g, dest);
     o.start(t); o.stop(t + dur + 0.05);
   }
-  function bell(freq, t, dur, vol = 0.25, dest) {
-    tone(freq, t, dur, { type: 'sine', vol, dest });
-    tone(freq * 2.01, t, dur * 0.6, { type: 'sine', vol: vol * 0.35, dest });
-    tone(freq * 3.02, t, dur * 0.3, { type: 'sine', vol: vol * 0.15, dest });
+  // Klokje / celesta
+  function bell(freq, t, dur, vol, dest) {
+    osc('sine', freq, t, dur, vol, dest);
+    osc('sine', freq * 2, t, dur * 0.5, vol * 0.3, dest);
+    osc('sine', freq * 3.01, t, dur * 0.25, vol * 0.12, dest);
+    osc('triangle', freq * 4, t, 0.08, vol * 0.08, dest);
+  }
+  // Zachte strijkers-achtige pad
+  function pad(freqs, t, dur, vol, dest) {
+    freqs.forEach(f => {
+      osc('sawtooth', f, t, dur, vol, dest, { attack: 0.25, detune: -7, filter: 1400 });
+      osc('sawtooth', f, t, dur, vol, dest, { attack: 0.25, detune: 7, filter: 1400 });
+    });
+  }
+  function bass(freq, t, dur, vol, dest) {
+    osc('triangle', freq, t, dur, vol, dest);
+    osc('sine', freq / 2, t, dur, vol * 0.6, dest);
   }
   let noiseBuf = null;
-  function noise(t, dur, vol = 0.12, dest, hp = 6000) {
+  function noise(t, dur, vol, dest, { hp = 6000, bp } = {}) {
     if (!noiseBuf) {
-      noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     const s = ctx.createBufferSource(); s.buffer = noiseBuf;
-    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f); f.connect(g); g.connect(dest || master);
-    s.start(t); s.stop(t + dur + 0.02);
+    const f = ctx.createBiquadFilter();
+    if (bp) { f.type = 'bandpass'; f.frequency.value = bp; f.Q.value = 1.2; } else { f.type = 'highpass'; f.frequency.value = hp; }
+    const g = env(t, 0.003, vol, dur);
+    s.connect(f); f.connect(g); g.connect(out(dest));
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  }
+  function sleigh(t, vol, dest) { noise(t, 0.12, vol, dest, { hp: 7500 }); noise(t + 0.02, 0.08, vol * 0.6, dest, { hp: 9000 }); }
+  function kick(t, vol, dest) {
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.18);
+    const g = env(t, 0.004, vol, 0.35); o.connect(g); g.connect(out(dest)); o.start(t); o.stop(t + 0.4);
   }
 
+  // ---------- Loops ----------
   function stopLoop() {
     clearTimeout(loopTimer); loopTimer = null;
     if (bus && ctx) {
       const b = bus;
-      try { b.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08); } catch (e) { }
-      setTimeout(() => { try { b.disconnect(); } catch (e) { } }, 700);
+      try { b.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.15); } catch (e) { }
+      setTimeout(() => { try { b.disconnect(); } catch (e) { } }, 1200);
     }
     bus = null;
+    if (audioEl) {
+      const a = audioEl; audioEl = null;
+      const step = () => { a.volume = Math.max(0, a.volume - 0.08); if (a.volume > 0) setTimeout(step, 50); else a.pause(); };
+      step();
+    }
   }
   function loop(builder) {
     if (!init()) return;
     stopLoop();
-    bus = ctx.createGain(); bus.gain.value = 1; bus.connect(master);
+    bus = ctx.createGain(); bus.gain.value = 1; bus.connect(dry);
     const myBus = bus;
-    let t0 = ctx.currentTime + 0.1;
+    let t0 = ctx.currentTime + 0.15;
     const run = () => {
       if (bus !== myBus) return;
       t0 += builder(t0, myBus);
-      loopTimer = setTimeout(run, Math.max(50, (t0 - ctx.currentTime - 0.4) * 1000));
+      loopTimer = setTimeout(run, Math.max(50, (t0 - ctx.currentTime - 0.5) * 1000));
     };
     run();
   }
+  function playFile(url, { loop: lp = true, volume = 0.8 } = {}) {
+    stopLoop();
+    const a = new Audio(url);
+    a.loop = lp; a.volume = muted ? 0 : 0; a.crossOrigin = 'anonymous';
+    audioEl = a;
+    a.play().catch(e => console.warn('Muziek afspelen mislukt:', e));
+    const target = muted ? 0 : volume;
+    const step = () => { if (audioEl !== a) return; a.volume = Math.min(target, a.volume + 0.05); if (a.volume < target) setTimeout(step, 60); };
+    step();
+    a._target = volume;
+    return true;
+  }
 
   const JINGLE = [
-    ['E4', 1], ['E4', 1], ['E4', 2], ['E4', 1], ['E4', 1], ['E4', 2], ['E4', 1], ['G4', 1], ['C4', 1.5], ['D4', .5], ['E4', 4],
-    ['F4', 1], ['F4', 1], ['F4', 1.5], ['F4', .5], ['F4', 1], ['E4', 1], ['E4', 1], ['E4', .5], ['E4', .5],
-    ['E4', 1], ['D4', 1], ['D4', 1], ['E4', 1], ['D4', 2], ['G4', 2],
-    ['E4', 1], ['E4', 1], ['E4', 2], ['E4', 1], ['E4', 1], ['E4', 2], ['E4', 1], ['G4', 1], ['C4', 1.5], ['D4', .5], ['E4', 4],
-    ['F4', 1], ['F4', 1], ['F4', 1.5], ['F4', .5], ['F4', 1], ['E4', 1], ['E4', 1], ['E4', .5], ['E4', .5],
-    ['G4', 1], ['G4', 1], ['F4', 1], ['D4', 1], ['C4', 4]
+    ['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['G5', 1], ['C5', 1.5], ['D5', .5], ['E5', 4],
+    ['F5', 1], ['F5', 1], ['F5', 1.5], ['F5', .5], ['F5', 1], ['E5', 1], ['E5', 1], ['E5', .5], ['E5', .5],
+    ['E5', 1], ['D5', 1], ['D5', 1], ['E5', 1], ['D5', 2], ['G5', 2],
+    ['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['G5', 1], ['C5', 1.5], ['D5', .5], ['E5', 4],
+    ['F5', 1], ['F5', 1], ['F5', 1.5], ['F5', .5], ['F5', 1], ['E5', 1], ['E5', 1], ['E5', .5], ['E5', .5],
+    ['G5', 1], ['G5', 1], ['F5', 1], ['D5', 1], ['C5', 4]
   ];
-  const JINGLE_BASS = ['C3', 'C3', 'C3', 'C3', 'F3', 'C3', 'D3', 'G3', 'C3', 'C3', 'C3', 'C3', 'F3', 'C3', 'G3', 'C3'];
-  const FIFTH = { C3: 'G3', D3: 'A3', F3: 'C4', G3: 'D4' };
+  const CH = {
+    C: { pad: ['E4', 'G4', 'C5'], b: ['C3', 'G2'] }, F: { pad: ['F4', 'A4', 'C5'], b: ['F2', 'C3'] },
+    D7: { pad: ['F#4', 'A4', 'C5'], b: ['D3', 'A2'] }, G7: { pad: ['F4', 'G4', 'B4'], b: ['G2', 'D3'] }
+  };
+  const PROG = ['C', 'C', 'C', 'C', 'F', 'C', 'D7', 'G7', 'C', 'C', 'C', 'C', 'F', 'C', 'G7', 'C'];
 
-  function lobby() {
+  function lobbySynth() {
     loop((t0, dest) => {
-      const beat = 0.42;
+      const beat = 60 / 132;
       let t = t0;
-      for (const [n, d] of JINGLE) { bell(N[n] * 2, t, Math.min(1.2, d * beat * 1.6), 0.18, dest); t += d * beat; }
-      JINGLE_BASS.forEach((n, bar) => {
-        const bt = t0 + bar * 4 * beat;
-        tone(N[n], bt, beat * 1.5, { vol: 0.22, dest });
-        tone(N[FIFTH[n]], bt + 2 * beat, beat * 1.5, { vol: 0.16, dest });
-        for (let k = 0; k < 4; k++) noise(bt + k * beat, 0.08, 0.05, dest, 7000);
+      for (const [n, d] of JINGLE) { bell(N(n), t, Math.min(1.4, d * beat * 1.8), 0.16, dest); t += d * beat; }
+      PROG.forEach((c, bar) => {
+        const bt = t0 + bar * 4 * beat, ch = CH[c];
+        pad(ch.pad.map(N), bt, 4 * beat, 0.018, dest);
+        bass(N(ch.b[0]), bt, beat * 0.9, 0.2, dest);
+        bass(N(ch.b[1]), bt + 2 * beat, beat * 0.9, 0.16, dest);
+        for (let k = 0; k < 8; k++) sleigh(bt + k * beat / 2, k % 2 ? 0.025 : 0.045, dest);
+        kick(bt, 0.18, dest); kick(bt + 2 * beat, 0.12, dest);
       });
       return 64 * beat;
     });
   }
 
-  function question() {
+  function questionSynth() {
     loop((t0, dest) => {
-      const beat = 60 / 132;
-      const pat = ['A2', 'A2', 'C3', 'A2', 'E3', 'A2', 'C3', 'B3'];
-      for (let bar = 0; bar < 2; bar++) {
-        pat.forEach((n, i) => {
-          const t = t0 + (bar * 8 + i) * beat / 2;
-          tone(N[n] * (n === 'B3' ? 0.5 : 1), t, beat * 0.45, { type: 'square', vol: 0.07, dest });
-        });
-        for (let k = 0; k < 4; k++) {
-          const t = t0 + (bar * 4 + k) * beat;
-          noise(t, 0.05, k % 2 ? 0.07 : 0.04, dest, 8000);
-          if (k === 0) tone(55, t, 0.25, { type: 'sine', vol: 0.35, dest });
+      const beat = 60 / 120, bars = 4;
+      const roots = ['A2', 'A2', 'F2', 'G2'];
+      const arps = [['A4', 'C5', 'E5', 'C5'], ['A4', 'C5', 'E5', 'C5'], ['A4', 'C5', 'F5', 'C5'], ['B4', 'D5', 'G5', 'D5']];
+      for (let bar = 0; bar < bars; bar++) {
+        const bt = t0 + bar * 4 * beat;
+        pad([N(roots[bar]) * 2, N(roots[bar]) * 3], bt, 4 * beat, 0.012, dest);
+        for (let k = 0; k < 8; k++) {
+          const t = bt + k * beat / 2;
+          osc('square', N(roots[bar]), t, beat * 0.4, 0.035, dest, { filter: 900 });
+          bell(N(arps[bar][k % 4]), t, 0.35, 0.05, dest);
+          noise(t, 0.04, k % 2 ? 0.05 : 0.025, dest, { hp: 9000 });
         }
+        kick(bt, 0.35, dest); kick(bt + beat, 0.2, dest); kick(bt + 2 * beat, 0.35, dest); kick(bt + 3 * beat, 0.2, dest);
       }
-      return 8 * beat;
+      return bars * 4 * beat;
     });
   }
 
-  function seq(notes, step, { type = 'triangle', vol = 0.28, len = 0.35 } = {}) {
+  // ---------- Openbare functies ----------
+  function lobby() { if (!init()) return; tracks.lobby ? playFile(tracks.lobby) : lobbySynth(); }
+  function question() { if (!init()) return; tracks.vraag ? playFile(tracks.vraag) : questionSynth(); }
+
+  function drumroll(seconds = 3.4) {
+    if (!init()) return;
+    const t0 = ctx.currentTime + 0.05;
+    for (let t = 0; t < seconds; t += 0.045) {
+      const v = 0.04 + 0.22 * (t / seconds);
+      noise(t0 + t, 0.06, v, null, { bp: 1800 });
+    }
+    kick(t0 + seconds, 0.6); noise(t0 + seconds, 1.4, 0.3, null, { hp: 3000 });
+  }
+  function fanfare() {
+    if (!init()) return;
+    if (tracks.podium) { playFile(tracks.podium, { loop: false, volume: 0.9 }); return; }
+    const t = ctx.currentTime + 0.05;
+    const notes = [['G4', 0, .22], ['C5', .22, .22], ['E5', .44, .22], ['G5', .66, 1.1], ['E5', 1.8, .2], ['G5', 2.0, 1.8]];
+    notes.forEach(([n, d, l]) => {
+      osc('sawtooth', N(n), t + d, l + 0.2, 0.05, null, { filter: 2600, detune: -5 });
+      osc('sawtooth', N(n), t + d, l + 0.2, 0.05, null, { filter: 2600, detune: 5 });
+      bell(N(n), t + d, l + 0.6, 0.12);
+    });
+    pad(['C4', 'E4', 'G4', 'C5'].map(N), t + 2.0, 2.6, 0.02);
+    for (let k = 0; k < 16; k++) sleigh(t + 2 + k * 0.15, 0.05);
+    kick(t + 0.66, 0.5); kick(t + 2.0, 0.5);
+  }
+  function seq(notes, step, vol = 0.12) {
     if (!init()) return;
     const t = ctx.currentTime + 0.02;
-    notes.forEach((n, i) => tone(N[n] || n, t + i * step, len, { type, vol }));
+    notes.forEach((n, i) => bell(N(n), t + i * step, 0.6, vol));
   }
   const fx = {
-    join: () => { if (!init()) return; bell(N.G5, ctx.currentTime + 0.01, 0.6, 0.2); },
-    tick: () => { if (!init()) return; tone(1200, ctx.currentTime + 0.01, 0.06, { type: 'square', vol: 0.08 }); },
-    whoosh: () => { if (!init()) return; const t = ctx.currentTime; noise(t, 0.5, 0.15, null, 2500); bell(N.C5, t + 0.1, 0.8, 0.15); },
-    correct: () => seq(['C5', 'E5', 'G5', 'C6'], 0.09, { vol: 0.25 }),
-    wrong: () => seq(['G3', 'E3', 'C3'], 0.18, { type: 'sawtooth', vol: 0.12, len: 0.4 }),
+    join: () => { if (!init()) return; const t = ctx.currentTime + 0.01; bell(N('G5'), t, 0.7, 0.14); bell(N('D6'), t + 0.08, 0.7, 0.1); },
+    tick: () => { if (!init()) return; osc('square', 1500, ctx.currentTime + 0.01, 0.05, 0.05); },
+    whoosh: () => {
+      if (!init()) return;
+      const t = ctx.currentTime;
+      const s = ctx.createBufferSource(); noise(t, 0.01, 0.0001); // zorgt dat noiseBuf bestaat
+      s.buffer = noiseBuf;
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2;
+      f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(5000, t + 0.6);
+      const g = env(t, 0.3, 0.25, 0.8); s.connect(f); f.connect(g); send(g);
+      s.start(t); s.stop(t + 0.9);
+      bell(N('C6'), t + 0.55, 1.2, 0.1); bell(N('G6'), t + 0.62, 1.2, 0.06);
+    },
+    correct: () => seq(['C5', 'E5', 'G5', 'C6'], 0.08, 0.14),
+    wrong: () => {
+      if (!init()) return;
+      const t = ctx.currentTime + 0.02;
+      ['E3', 'C3'].forEach((n, i) => osc('sawtooth', N(n), t + i * 0.2, 0.45, 0.06, null, { filter: 800 }));
+    },
     reveal: () => {
       if (!init()) return;
       const t = ctx.currentTime + 0.02;
-      tone(98, t, 1.8, { type: 'sine', vol: 0.4 });
-      bell(N.G4, t, 1.6, 0.2); bell(N.C5, t + 0.02, 1.6, 0.15);
+      kick(t, 0.6);
+      noise(t, 1.2, 0.18, null, { hp: 4000 });
+      pad(['C4', 'G4', 'C5', 'E5'].map(N), t, 2.2, 0.02);
+      bell(N('C6'), t, 1.6, 0.1);
     },
-    fanfare: () => {
-      if (!init()) return;
-      const t = ctx.currentTime + 0.05;
-      [['G4', 0, .3], ['C5', .3, .3], ['E5', .6, .3], ['G5', .9, 1.4], ['E5', 2.3, .25], ['G5', 2.55, 1.8]]
-        .forEach(([n, d, l]) => { tone(N[n], t + d, l, { type: 'sawtooth', vol: 0.09 }); bell(N[n], t + d, l + 0.4, 0.15); });
-    }
+    drumroll,
+    fanfare
   };
 
   function setMuted(m) {
     muted = m;
     localStorage.setItem('kq_muted', m ? '1' : '0');
-    if (master) master.gain.value = m ? 0 : 0.35;
+    if (master) master.gain.value = m ? 0 : VOL;
+    if (audioEl) audioEl.volume = m ? 0 : (audioEl._target || 0.8);
   }
+  function setTracks(t) { tracks = t || {}; }
 
-  return { init, lobby, question, stopLoop, setMuted, isMuted: () => muted, ...fx };
+  return { init, lobby, question, stopLoop, setMuted, setTracks, isMuted: () => muted, ...fx };
 })();

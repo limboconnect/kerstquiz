@@ -23,10 +23,10 @@
 
   // ---------- Aanmelden ----------
   function renderJoin(msg = '') {
-    document.body.className = 'phone';
+    document.body.className = 'phone joinbg';
     lastKey = '';
     app.innerHTML = `<main class="pjoin">
-      <h1 class="title">Kerstquiz</h1>
+      <h1 class="title">Kerstquiz<small>Villa Lemmens</small></h1>
       <form id="jf" class="card" autocomplete="off">
         <label>Game-PIN<input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" value="${esc(pin)}" required></label>
         <label>Jouw naam<input id="name" maxlength="16" value="${esc(myName)}" required></label>

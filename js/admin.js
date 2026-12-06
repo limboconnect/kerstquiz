@@ -2,7 +2,8 @@
 (() => {
   const { sb, cfg, SHAPES, shapeSvg, esc, normQuestion, TYPE_LABELS, DEMO, uid, $, $$ } = KQ;
   const app = $('#app');
-  let list = [], editing = null, busy = false;
+  let list = [], editing = null, busy = false, music = {};
+  const SLOTS = [['lobby', 'Lobby (wachten op spelers)'], ['vraag', 'Tijdens een vraag'], ['podium', 'Podium (eindstand)']];
 
   const blankQ = () => ({ type: 'quiz', text: '', round: '', image_url: null, answers: ['', '', '', ''], correct: [0],
     slider_min: 0, slider_max: 100, slider_step: 1, margin: 0, time_limit: 20, points: 'standard' });
@@ -36,6 +37,9 @@
     if (error) { app.innerHTML = `<main class="admin"><p class="warn">Fout bij laden: ${esc(error.message)}. Heb je setup.sql uitgevoerd?</p></main>`; return; }
     list = data;
     editing = null;
+    music = {};
+    const m = await sb.storage.from(cfg.bucket).list('muziek');
+    (m.data || []).forEach(f => { music[f.name] = f.updated_at || ''; });
     renderList();
   }
 
@@ -62,6 +66,17 @@
           <button class="btn ghost sm" data-edit="${i}">Bewerken</button>
           <button class="btn ghost sm danger" data-del="${i}">Verwijderen</button>
         </div></li>`).join('')}</ol>
+      <section class="card">
+        <h2>Muziek (optioneel)</h2>
+        <p class="muted small">Upload een mp3 of m4a. Zonder upload speelt de standaardmuziek. Gratis muziek vind je bijvoorbeeld op pixabay.com/music.</p>
+        ${SLOTS.map(([k, label]) => `<div class="musrow">
+          <span class="muslabel">${label}<small class="muted">${music[k] !== undefined ? 'eigen upload' : 'standaard'}</small></span>
+          ${music[k] !== undefined ? `<audio controls preload="none" src="${esc(sb.storage.from(cfg.bucket).getPublicUrl('muziek/' + k).data.publicUrl + '?v=' + encodeURIComponent(music[k]))}"></audio>
+            <button class="btn ghost sm danger" data-mdel="${k}">Verwijderen</button>` : ''}
+          <label class="btn ghost sm filebtn">${music[k] !== undefined ? 'Vervangen' : 'Uploaden'}<input type="file" accept="audio/*" data-mup="${k}" hidden></label>
+        </div>`).join('')}
+        <p id="musstat" class="muted small"></p>
+      </section>
       ${list.length ? '' : '<p class="muted">Nog geen vragen. Zolang de lijst leeg is, speelt het tv-scherm met voorbeeldvragen.</p>'}
     </main>`;
     $('#new').onclick = () => { editing = blankQ(); renderForm(); };
@@ -72,6 +87,8 @@
     $$('[data-edit]').forEach(b => b.onclick = () => { editing = JSON.parse(JSON.stringify(normQuestion(list[b.dataset.edit]))); renderForm(); });
     $$('[data-del]').forEach(b => b.onclick = () => del(list[b.dataset.del]));
     $$('[data-up]').forEach(b => b.onclick = () => move(Number(b.dataset.up), -1));
+    $$('[data-mup]').forEach(i => i.onchange = () => uploadMusic(i.dataset.mup, i.files[0]));
+    $$('[data-mdel]').forEach(b => b.onclick = () => removeMusic(b.dataset.mdel));
     $$('[data-down]').forEach(b => b.onclick = () => move(Number(b.dataset.down), 1));
   }
 
@@ -260,6 +277,24 @@
       if (!Array.isArray(data)) throw new Error('Geen lijst met vragen');
       await insertMany(data);
     } catch (err) { renderList('Importeren mislukt: ' + err.message); }
+  }
+
+  async function uploadMusic(slot, file) {
+    if (!file) return;
+    const stat = $('#musstat');
+    if (file.size > 45 * 1024 * 1024) { stat.textContent = 'Bestand is te groot (max. 45 MB).'; return; }
+    stat.textContent = 'Uploaden… (' + Math.round(file.size / 1024 / 1024 * 10) / 10 + ' MB)';
+    const path = 'muziek/' + slot;
+    if (music[slot] !== undefined) await sb.storage.from(cfg.bucket).remove([path]);
+    const { error } = await sb.storage.from(cfg.bucket).upload(path, file, { contentType: file.type || 'audio/mpeg', cacheControl: '60', upsert: true });
+    if (error) { stat.textContent = 'Uploaden mislukt: ' + error.message; return; }
+    loadList();
+  }
+  async function removeMusic(slot) {
+    if (!confirm('Eigen muziek verwijderen? Dan speelt weer de standaardmuziek.')) return;
+    const { error } = await sb.storage.from(cfg.bucket).remove(['muziek/' + slot]);
+    if (error) { $('#musstat').textContent = 'Verwijderen mislukt: ' + error.message; return; }
+    loadList();
   }
 
   // Foto verkleinen (max 1600 px) en uploaden naar Supabase Storage

@@ -175,7 +175,11 @@
       const rem = S.qStart + S.qDur - Date.now();
       const sec = Math.max(0, Math.ceil(rem / 1000));
       const el = $('#timer');
-      if (el) { el.textContent = sec; el.classList.toggle('hurry', sec <= 5); }
+      if (el) {
+        el.querySelector('b').textContent = sec;
+        el.classList.toggle('hurry', sec <= 5);
+        el.querySelector('.ring').style.strokeDashoffset = String(276.5 * (1 - Math.max(0, rem) / S.qDur));
+      }
       if (sec <= 5 && sec > 0 && sec !== lastTickSec) { lastTickSec = sec; Sound.tick(); }
       if (rem <= 0) reveal();
     }, 200);
@@ -247,7 +251,8 @@
     Sound.stopLoop();
     render();
     sendState();
-    setTimeout(() => Sound.fanfare(), 3800);
+    Sound.drumroll(3.5);
+    setTimeout(() => { Sound.fanfare(); confetti(); }, 3700);
     const r = ranks();
     setTimeout(() => ha('winner', { name: r[0]?.name || '', score: r[0]?.score || 0 }), 4000);
   }
@@ -257,6 +262,44 @@
     else if (S.phase === 'question') reveal();
     else if (S.phase === 'reveal') scoreboard();
     else if (S.phase === 'scoreboard') nextQuestion();
+  }
+
+  // Eigen muziek uit Supabase Storage (map "muziek")
+  async function loadTracks() {
+    try {
+      // standaard: muziek die in de site zelf zit; eigen uploads gaan voor
+      const t = { lobby: 'music/lobby.mp3', podium: 'music/podium.mp3' };
+      Sound.setTracks(t);
+      const { data, error } = await sb.storage.from(KQ.cfg.bucket).list('muziek');
+      if (error || !data) return;
+      data.forEach(f => {
+        if (['lobby', 'vraag', 'podium'].includes(f.name)) {
+          t[f.name] = sb.storage.from(KQ.cfg.bucket).getPublicUrl('muziek/' + f.name).data.publicUrl + '?v=' + encodeURIComponent(f.updated_at || '');
+        }
+      });
+      Sound.setTracks(t);
+      musicInfo = Object.keys(t).filter(k => !String(t[k]).startsWith('music/'));
+    } catch (e) { console.warn(e); }
+  }
+  let musicInfo = [];
+
+  function confetti() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const c = document.createElement('canvas');
+    c.className = 'confetti';
+    document.body.appendChild(c);
+    const x = c.getContext('2d');
+    const W = c.width = innerWidth, H = c.height = innerHeight;
+    const cols = ['#e8b84a', '#e05a47', '#f2efe6', '#2fa866', '#6f9cf0'];
+    const parts = Array.from({ length: 180 }, () => ({ x: Math.random() * W, y: -Math.random() * H * 0.6, vx: (Math.random() - 0.5) * 3,
+      vy: 2 + Math.random() * 3, r: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.2, w: 6 + Math.random() * 8, c: cols[Math.floor(Math.random() * cols.length)] }));
+    const end = Date.now() + 9000;
+    (function frame() {
+      x.clearRect(0, 0, W, H);
+      parts.forEach(p => { p.x += p.vx; p.y += p.vy; p.r += p.vr; if (p.y > H + 20 && Date.now() < end - 2500) { p.y = -20; p.x = Math.random() * W; }
+        x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.fillStyle = p.c; x.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); x.restore(); });
+      if (Date.now() < end && S.phase === 'podium') requestAnimationFrame(frame); else c.remove();
+    })();
   }
 
   // ---------- Weergave ----------
@@ -296,7 +339,7 @@
   }
 
   function render() {
-    document.body.className = 'tv';
+    document.body.className = 'tv phase-' + S.phase;
     const r = { setup: renderSetup, lobby: renderLobby, intro: renderIntro, question: renderQuestion,
       reveal: renderReveal, scoreboard: renderScoreboard, podium: renderPodium }[S.phase];
     r();
@@ -304,11 +347,11 @@
 
   async function renderSetup() {
     app.innerHTML = `<main class="setup"><h1 class="title">Kerstquiz</h1><p class="muted">Vragen laden…</p></main>`;
-    qInfo = await loadQuestions();
+    [qInfo] = await Promise.all([loadQuestions(), loadTracks()]);
     const haUrl = localStorage.getItem('kq_ha_url') || '';
     const haTok = localStorage.getItem('kq_ha_token') || '';
     app.innerHTML = `<main class="setup">
-      <h1 class="title">Kerstquiz</h1>
+      <h1 class="title">Kerstquiz<small>Villa Lemmens</small></h1>
       ${resumeOffer ? `<section class="card">
         <h2>Spel hervatten?</h2>
         <p>Er loopt nog een spel: PIN ${esc(S.pin)}, ${players().length} spelers, bij vraag ${Math.max(1, S.qi + 1)} van ${S.questions.length}.</p>
@@ -318,7 +361,8 @@
         <h2>Vragen</h2>
         <p>${qInfo.demo ? `Nog geen eigen vragen gevonden. Je speelt met <b>${DEMO.length} voorbeeldvragen</b>.` : `<b>${qInfo.list.length} vragen</b> klaar.`}</p>
         ${qInfo.err ? `<p class="warn">Database niet bereikbaar: ${esc(qInfo.err)}. Heb je setup.sql al uitgevoerd?</p>` : ''}
-        <a class="link" href="admin.html">Vragen beheren</a>
+        <p class="muted small">Muziek: ${musicInfo.length ? 'eigen uploads (' + musicInfo.join(', ') + ')' : 'standaard kerstmuziek'}</p>
+        <a class="link" href="admin.html">Vragen en muziek beheren</a>
       </section>
       <details class="card">
         <summary>Home Assistant (optioneel)</summary>
@@ -359,7 +403,7 @@
     const short = new URL('play.html', location.href).href.replace(/^https?:\/\//, '');
     const list = players();
     app.innerHTML = `<main class="screen lobby">
-      ${topbar('<span class="brand">Kerstquiz</span>')}
+      ${topbar('<span class="brand">Kerstquiz <small>Villa Lemmens</small></span>')}
       <section class="join">
         <div class="qr">${qrSvg(url)}</div>
         <div class="joininfo">
@@ -412,7 +456,7 @@
       ${topbar(qHeader())}
       <h1 class="qtext">${esc(q.text)}</h1>
       <div class="qmid">
-        <div class="timer" id="timer">${rem}</div>
+        <div class="timer" id="timer"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44"/><circle class="ring" cx="50" cy="50" r="44" style="stroke-dashoffset:${276.5 * (1 - Math.max(0, S.qStart + S.qDur - Date.now()) / S.qDur)}"/></svg><b>${rem}</b></div>
         ${q.image_url ? `<img class="qimg" src="${esc(q.image_url)}" alt="">` : '<div class="qimg empty"></div>'}
         <div class="answered"><span id="answered">${Object.keys(S.answers).length}</span><small>antwoorden</small></div>
       </div>
@@ -487,7 +531,7 @@
         <div class="pname">${esc(p.name)}</div><div class="pscore">${p.score}</div>
         <div class="block"><span>${place}</span></div></div>` : `<div class="pod p${place} emptyspot"></div>`;
     app.innerHTML = `<main class="screen podium">
-      ${topbar('<span class="brand">Kerstquiz</span>')}
+      ${topbar('<span class="brand">Kerstquiz <small>Villa Lemmens</small></span>')}
       <h1 class="title">En de winnaar is…</h1>
       <div class="pods">${spot(r[1], 2, 1.8)}${spot(r[0], 1, 3.6)}${spot(r[2], 3, 0.4)}</div>
       ${r.length > 3 ? `<ol class="rest" start="4">${r.slice(3).map(p => `<li><span>${esc(p.name)}</span><b>${p.score}</b></li>`).join('')}</ol>` : ''}
