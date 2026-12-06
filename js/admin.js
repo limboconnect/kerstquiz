@@ -6,7 +6,12 @@
   const SLOTS = [['lobby', 'Lobby (wachten op spelers)'], ['vraag', 'Tijdens een vraag'], ['podium', 'Podium (eindstand)']];
 
   const blankQ = () => ({ type: 'quiz', text: '', round: '', image_url: null, answers: ['', '', '', ''], correct: [0],
-    slider_min: 0, slider_max: 100, slider_step: 1, margin: 0, time_limit: 20, points: 'standard' });
+    slider_min: 0, slider_max: 100, slider_step: 1, margin: 0, time_limit: 20, points: 'standard',
+    video_url: '', video_start: null, video_end: null });
+  // "1:23" of "83" -> 83 seconden
+  const toSec = v => { v = String(v ?? '').trim(); if (!v) return null; const p = v.split(':').map(Number); if (p.some(isNaN)) return null; return p.reduce((a, b) => a * 60 + b, 0); };
+  const fmtSec = n => n == null || n === '' ? '' : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+  const ytId = url => { const m = String(url || '').match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/); return m ? m[1] : null; };
 
   async function start() {
     const { data } = await sb.auth.getSession();
@@ -57,7 +62,7 @@
       ${msg ? `<p class="note">${esc(msg)}</p>` : ''}
       <ol class="qlist">${list.map((q, i) => `<li class="card qrow">
         <div class="qinfo">
-          <span class="muted small">${i + 1}. ${esc(TYPE_LABELS[q.type] || q.type)}${q.round ? ' · ' + esc(q.round) : ''} · ${q.time_limit}s${q.points === 'double' ? ' · dubbel' : q.points === 'none' ? ' · geen punten' : ''}${q.image_url ? ' · foto' : ''}</span>
+          <span class="muted small">${i + 1}. ${esc(TYPE_LABELS[q.type] || q.type)}${q.round ? ' · ' + esc(q.round) : ''} · ${q.time_limit}s${q.points === 'double' ? ' · dubbel' : q.points === 'none' ? ' · geen punten' : ''}${q.image_url ? ' · foto' : ''}${q.video_url ? ' · video' : ''}</span>
           <span>${esc(q.text)}</span>
         </div>
         <div class="row">
@@ -133,6 +138,14 @@
             : `<label class="btn ghost filebtn">Foto toevoegen<input id="img" type="file" accept="image/*" hidden></label>`}
           <span id="imgstat" class="muted small"></span>
         </div>
+        <fieldset><legend>YouTube-fragment (optioneel)</legend>
+          <label>Link<input name="video" value="${esc(q.video_url || '')}" placeholder="https://www.youtube.com/watch?v=…"></label>
+          <div class="grid3">
+            <label>Begin (m:ss)<input name="vstart" value="${esc(fmtSec(q.video_start))}" placeholder="0:00" inputmode="numeric"></label>
+            <label>Einde (m:ss)<input name="vend" value="${esc(fmtSec(q.video_end))}" placeholder="bijv. 0:45" inputmode="numeric"></label>
+          </div>
+          <p class="muted small">Het fragment speelt eerst op de tv, daarna verschijnt de vraag. Laat einde leeg om tot het eind te spelen.</p>
+        </fieldset>
         ${specific}
         <div class="grid3">
           <label>Tijd<select name="time">${[5, 10, 15, 20, 30, 45, 60, 90, 120].map(t => `<option value="${t}" ${Number(q.time_limit) === t ? 'selected' : ''}>${t} seconden</option>`).join('')}</select></label>
@@ -169,6 +182,11 @@
     q.round = f.round.value.trim();
     q.time_limit = Number(f.time.value);
     q.points = f.points.value;
+    q.video_url = f.video.value.trim();
+    q.video_start = toSec(f.vstart.value);
+    q.video_end = toSec(f.vend.value);
+    // tijd uit de link (&t=83 of ?t=1m23s) als begin gebruiken
+    if (q.video_start == null) { const t = q.video_url.match(/[?&](?:t|start)=(\d+)m?(\d+)?s?/); if (t) q.video_start = t[2] ? Number(t[1]) * 60 + Number(t[2]) : Number(t[1]); }
     if (q.type === 'quiz') {
       const raw = [0, 1, 2, 3].map(i => ({ a: f['a' + i].value.trim(), c: f['c' + i].checked }));
       const kept = raw.filter(x => x.a);
@@ -191,6 +209,8 @@
 
   function validate(q) {
     if (!q.text) return 'Vul de vraag in.';
+    if (q.video_url && !ytId(q.video_url)) return 'Dit is geen geldige YouTube-link.';
+    if (q.video_end != null && q.video_start != null && q.video_end <= q.video_start) return 'Het einde van het fragment moet na het begin liggen.';
     if (q.type === 'quiz') {
       if (q.answers.length < 2) return 'Vul minimaal 2 antwoorden in.';
       if (!q.correct.length) return 'Vink minimaal één goed antwoord aan.';
@@ -209,7 +229,8 @@
       answers: q.type === 'quiz' || q.type === 'truefalse' ? q.answers : [], correct: q.correct,
       slider_min: q.type === 'slider' ? q.slider_min : null, slider_max: q.type === 'slider' ? q.slider_max : null,
       slider_step: q.type === 'slider' ? q.slider_step : null, margin: q.type === 'slider' ? q.margin : 0,
-      time_limit: q.time_limit, points: q.points };
+      time_limit: q.time_limit, points: q.points,
+      video_url: q.video_url || null, video_start: q.video_start ?? null, video_end: q.video_end ?? null };
   }
 
   async function saveQ() {

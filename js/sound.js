@@ -107,7 +107,7 @@ window.Sound = (() => {
     }
     bus = null;
     if (audioEl) {
-      const a = audioEl; audioEl = null;
+      const a = audioEl; audioEl = null; a.playbackRate = 1;
       const step = () => { a.volume = Math.max(0, a.volume - 0.08); if (a.volume > 0) setTimeout(step, 50); else a.pause(); };
       step();
     }
@@ -193,14 +193,37 @@ window.Sound = (() => {
   function lobby() { if (!init()) return; tracks.lobby ? playFile(tracks.lobby) : lobbySynth(); }
   function question() { if (!init()) return; tracks.vraag ? playFile(tracks.vraag) : questionSynth(); }
 
-  function drumroll(seconds = 3.4) {
+  function drumroll(seconds = 3.4, hit = true) {
     if (!init()) return;
     const t0 = ctx.currentTime + 0.05;
     for (let t = 0; t < seconds; t += 0.045) {
       const v = 0.04 + 0.22 * (t / seconds);
       noise(t0 + t, 0.06, v, null, { bp: 1800 });
     }
-    kick(t0 + seconds, 0.6); noise(t0 + seconds, 1.4, 0.3, null, { hp: 3000 });
+    if (hit) { kick(t0 + seconds, 0.6); noise(t0 + seconds, 1.4, 0.3, null, { hp: 3000 }); }
+  }
+  // Hartslag (laatste seconden)
+  function heartbeat() {
+    if (!init()) return;
+    const t = ctx.currentTime + 0.01;
+    kick(t, 0.5); kick(t + 0.22, 0.32);
+    if (audioEl) audioEl.playbackRate = 1.08;
+  }
+  // Korte 'ping' als iemand antwoordt
+  function ping() {
+    if (!init()) return;
+    const t = ctx.currentTime + 0.01, f = N(['E6', 'G6', 'A6', 'C7'][Math.floor(Math.random() * 4)]);
+    osc('sine', f, t, 0.25, 0.06); osc('triangle', f * 2, t, 0.08, 0.02);
+  }
+  // Dramatische stoot: laatste vraag, dubbele punten, nieuwe koploper
+  function sting() {
+    if (!init()) return;
+    const t = ctx.currentTime + 0.02;
+    kick(t, 0.7);
+    noise(t, 1.6, 0.22, null, { hp: 2500 });
+    pad(['A3', 'E4', 'A4', 'C5'].map(N), t, 1.8, 0.03);
+    osc('sawtooth', N('A2'), t, 1.4, 0.08, null, { filter: 600 });
+    bell(N('E6'), t + 0.05, 1.5, 0.1);
   }
   function fanfare() {
     if (!init()) return;
@@ -250,6 +273,9 @@ window.Sound = (() => {
       bell(N('C6'), t, 1.6, 0.1);
     },
     drumroll,
+    heartbeat,
+    ping,
+    sting,
     fanfare
   };
 

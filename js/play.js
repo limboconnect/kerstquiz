@@ -101,7 +101,8 @@
     lastKey = key;
     clearInterval(clock);
     document.body.className = 'phone';
-    const views = { lobby: vLobby, intro: vIntro, question: vQuestion, reveal: vReveal, scoreboard: vScore, podium: vPodium };
+    const views = { lobby: vLobby, intro: vIntro, question: vQuestion, reveal: vReveal, scoreboard: vScore, podium: vPodium,
+      video: vVideo, suspense: vSuspense };
     (views[s.phase] || vLobby)();
   }
 
@@ -119,6 +120,19 @@
     screen(`<p class="muted">Vraag ${st.qi + 1} van ${st.total}</p>
       <h1 class="ptitle">Kijk naar de tv</h1>
       <p class="pq">${esc(st.q.text)}</p>`, 'pcenter');
+  }
+
+  function vVideo() {
+    screen(`<p class="muted">Vraag ${st.qi + 1} van ${st.total}</p>
+      <h1 class="ptitle">Kijk naar de tv</h1>
+      <p class="pq">Er speelt een filmpje. Let goed op!</p>`, 'pcenter');
+  }
+
+  function vSuspense() {
+    const mine = answeredQi === st.qi;
+    screen(`<h1 class="ptitle"><span class="pulse">Spannend…</span></h1>
+      <p class="muted">${mine ? 'Was jouw antwoord goed?' : 'Je hebt niet op tijd geantwoord.'}</p>`, 'pcenter');
+    navigator.vibrate?.([40, 120, 40, 120, 40]);
   }
 
   function remainingSec() { return Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)); }
@@ -189,8 +203,10 @@
     if (!r || !r.answered) { cls = 'late'; title = 'Te laat!'; sub = 'Geen antwoord gegeven'; }
     else if (r.correct) { cls = 'good'; title = 'Goed!'; sub = st.q.points === 'none' ? 'Oefenvraag, geen punten' : `+${r.points + r.bonus} punten`; }
     else { cls = 'bad'; title = 'Helaas!'; sub = 'Volgende keer beter'; }
+    const before = st.prevRanks?.[pid], now = (st.ranks || []).find(p => p.id === pid)?.rank;
+    const moved = before && now && before !== now ? `<p class="rankmove">${before > now ? `Je stijgt ${before - now} ${before - now === 1 ? 'plek' : 'plekken'}!` : `Je zakt ${now - before} ${now - before === 1 ? 'plek' : 'plekken'}`}</p>` : '';
     const streak = r?.correct && r.streak >= 2 ? `<p class="streak">Reeks van ${r.streak}!${r.bonus ? ` (+${r.bonus} bonus)` : ''}</p>` : '';
-    screen(`<h1 class="ptitle huge">${title}</h1><p class="psub">${sub}</p>${streak}<p class="place">${placeLine()}</p>`, `pcenter result ${cls}`);
+    screen(`<h1 class="ptitle huge">${title}</h1><p class="psub">${sub}</p>${streak}<p class="place">${placeLine()}</p>${moved}`, `pcenter result ${cls}`);
     if (r?.correct) { Sound.correct(); navigator.vibrate?.([80, 40, 80]); }
     else { Sound.wrong(); navigator.vibrate?.(250); }
   }

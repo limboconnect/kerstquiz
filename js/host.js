@@ -64,6 +64,7 @@
   function sendState() {
     const st = { phase: S.phase, pin: S.pin, qi: S.qi, total: S.questions.length,
       players: players().map(p => ({ id: p.id, name: p.name, score: p.score })) };
+    if (S.phase === 'video' || S.phase === 'suspense') { st.q = publicQ(cur()); }
     if (S.phase === 'intro' || S.phase === 'question') {
       st.q = publicQ(cur());
       st.remaining = S.phase === 'question' ? Math.max(0, S.qStart + S.qDur - Date.now()) : cur().time_limit * 1000;
@@ -72,6 +73,7 @@
     if (S.phase === 'reveal' || S.phase === 'scoreboard') {
       st.q = publicQ(cur());
       st.results = S.results;
+      st.prevRanks = S.prevRanks || {};
     }
     if (S.phase !== 'lobby') st.ranks = ranks();
     send('state', st);
@@ -112,6 +114,7 @@
       S.answers[id] = { value, t: Date.now() - S.qStart };
       save();
       updateLive();
+      Sound.ping();
     }
     send('got', { id, qi });
     const expected = players().filter(p => online.has(p.id));
@@ -145,16 +148,77 @@
     clearTimeout(introT); clearInterval(tick);
     S.qi++;
     if (S.qi >= S.questions.length) return podium();
-    S.phase = 'intro';
     S.answers = {};
     S.results = null;
+    ha('question', { number: S.qi + 1, total: S.questions.length });
+    if (ytId(cur().video_url)) return startVideo();
+    startIntro();
+  }
+
+  function startIntro() {
+    S.phase = 'intro';
     save();
     Sound.stopLoop();
     Sound.whoosh();
+    if (S.qi === S.questions.length - 1 || cur().points === 'double') setTimeout(() => Sound.sting(), 350);
     render();
     sendState();
-    ha('question', { number: S.qi + 1, total: S.questions.length });
-    introT = setTimeout(beginAnswering, 4000);
+    clearTimeout(introT);
+    introT = setTimeout(beginAnswering, 4500);
+  }
+
+  // ---------- YouTube ----------
+  function ytId(url) {
+    const m = String(url || '').match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/|live\/)([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : null;
+  }
+  let ytReady = null, ytPlayer = null, videoT = null;
+  function loadYT() {
+    if (ytReady) return ytReady;
+    ytReady = new Promise(res => {
+      if (window.YT && YT.Player) return res();
+      window.onYouTubeIframeAPIReady = res;
+      const sc = document.createElement('script');
+      sc.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(sc);
+      setTimeout(res, 8000);
+    });
+    return ytReady;
+  }
+  function startVideo() {
+    S.phase = 'video';
+    save();
+    Sound.stopLoop();
+    render();
+    sendState();
+  }
+  async function mountVideo() {
+    const q = cur(), id = ytId(q.video_url);
+    const start = Number(q.video_start) || 0, end = Number(q.video_end) || 0;
+    clearTimeout(videoT);
+    if (end > start) videoT = setTimeout(videoDone, (end - start + 6) * 1000);
+    await loadYT();
+    if (S.phase !== 'video' || !$('#yt')) return;
+    if (!(window.YT && YT.Player)) {
+      $('#yt').outerHTML = `<iframe class="ytframe" src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&start=${start}${end ? '&end=' + end : ''}&rel=0" allow="autoplay; encrypted-media" allowfullscreen title="Videofragment"></iframe>`;
+      return;
+    }
+    const vars = { autoplay: 1, controls: 1, rel: 0, modestbranding: 1, playsinline: 1, start };
+    if (end > start) vars.end = end;
+    ytPlayer = new YT.Player('yt', {
+      videoId: id, host: 'https://www.youtube-nocookie.com', playerVars: vars,
+      events: {
+        onReady: e => { e.target.playVideo(); },
+        onStateChange: e => { if (e.data === YT.PlayerState.ENDED) videoDone(); }
+      }
+    });
+  }
+  function videoDone() {
+    clearTimeout(videoT);
+    if (S.phase !== 'video') return;
+    try { ytPlayer && ytPlayer.destroy(); } catch (e) { }
+    ytPlayer = null;
+    startIntro();
   }
 
   function beginAnswering() {
@@ -180,7 +244,8 @@
         el.classList.toggle('hurry', sec <= 5);
         el.querySelector('.ring').style.strokeDashoffset = String(276.5 * (1 - Math.max(0, rem) / S.qDur));
       }
-      if (sec <= 5 && sec > 0 && sec !== lastTickSec) { lastTickSec = sec; Sound.tick(); }
+      document.body.classList.toggle('hurry', sec <= 5 && rem > 0);
+      if (sec <= 5 && sec > 0 && sec !== lastTickSec) { lastTickSec = sec; Sound.tick(); Sound.heartbeat(); }
       if (rem <= 0) reveal();
     }, 200);
   }
@@ -203,6 +268,10 @@
   function reveal() {
     if (S.phase !== 'question') return;
     clearInterval(tick);
+    document.body.classList.remove('hurry');
+    S.prevRanks = Object.fromEntries(ranks().map(r => [r.id, r.rank]));
+    S.prevScores = Object.fromEntries(players().map(p => [p.id, p.score || 0]));
+    S.prevLeader = ranks()[0]?.id || null;
     const q = cur();
     const res = {};
     let nCorrect = 0, nAns = 0;
@@ -226,20 +295,30 @@
       res[p.id] = { answered: !!a, correct: ev.correct, points: pts, bonus, streak: p.streak, value: a ? a.value : null };
     }
     S.results = res;
-    S.phase = 'reveal';
+    S.phase = 'suspense';
     save();
     Sound.stopLoop();
-    Sound.reveal();
+    Sound.drumroll(2.2, false);
     render();
     sendState();
     const total = players().length || 1;
-    ha('reveal', { number: S.qi + 1, correct: nCorrect, answered: nAns, players: total, correct_ratio: Math.round(nCorrect / total * 100) / 100 });
+    ha('suspense', { number: S.qi + 1 });
+    setTimeout(() => {
+      if (S.phase !== 'suspense') return;
+      S.phase = 'reveal';
+      save();
+      Sound.reveal();
+      render();
+      sendState();
+      ha('reveal', { number: S.qi + 1, correct: nCorrect, answered: nAns, players: total, correct_ratio: Math.round(nCorrect / total * 100) / 100 });
+    }, 2300);
   }
 
   function scoreboard() {
     S.phase = 'scoreboard';
     save();
     render();
+    Sound.whoosh();
     sendState();
     ha('scoreboard', { leader: ranks()[0]?.name || '' });
   }
@@ -260,6 +339,7 @@
   function primary() {
     if (S.phase === 'lobby' && players().length) nextQuestion();
     else if (S.phase === 'question') reveal();
+    else if (S.phase === 'video') videoDone();
     else if (S.phase === 'reveal') scoreboard();
     else if (S.phase === 'scoreboard') nextQuestion();
   }
@@ -327,7 +407,11 @@
       el.innerHTML = `<i class="dot ${connState === 'verbonden' ? 'ok' : 'bad'}"></i>${connState === 'verbonden' ? `${on}/${n} online` : esc(connState)} · PIN ${esc(S.pin || '')}`;
     }
     const a = $('#answered');
-    if (a) a.textContent = Object.keys(S.answers).length;
+    if (a && a.textContent !== String(Object.keys(S.answers).length)) {
+      a.textContent = Object.keys(S.answers).length;
+      a.parentElement.classList.remove('bump'); void a.offsetWidth; a.parentElement.classList.add('bump');
+    }
+    $$('[data-who]').forEach(el => el.classList.toggle('on', !!S.answers[el.dataset.who]));
   }
   function bindCommon() {
     const m = $('#mute');
@@ -340,8 +424,9 @@
 
   function render() {
     document.body.className = 'tv phase-' + S.phase;
-    const r = { setup: renderSetup, lobby: renderLobby, intro: renderIntro, question: renderQuestion,
-      reveal: renderReveal, scoreboard: renderScoreboard, podium: renderPodium }[S.phase];
+    if (S.phase !== 'question') document.body.classList.remove('hurry');
+    const r = { setup: renderSetup, lobby: renderLobby, intro: renderIntro, question: renderQuestion, video: renderVideo,
+      suspense: renderSuspense, reveal: renderReveal, scoreboard: renderScoreboard, podium: renderPodium }[S.phase];
     r();
   }
 
@@ -384,7 +469,8 @@
     if (resumeOffer) {
       $('#resume').onclick = () => {
         resumeOffer = false;
-        if (S.phase === 'intro' || S.phase === 'question') { S.phase = 'question'; reveal(); }
+        if (S.phase === 'video' || S.phase === 'intro' || S.phase === 'question') { S.phase = 'question'; reveal(); }
+        if (S.phase === 'suspense') S.phase = 'reveal';
         connect(); render(); if (S.phase === 'lobby') Sound.lobby();
       };
       $('#discard').onclick = () => { resumeOffer = false; S = blank(); save(); render(); };
@@ -429,10 +515,36 @@
 
   function renderIntro() {
     const q = cur();
+    const last = S.qi === S.questions.length - 1;
+    const splash = last ? 'Laatste vraag!' : q.points === 'double' ? 'Dubbele punten!' : '';
     app.innerHTML = `<main class="screen intro">
       ${topbar(qHeader())}
+      <div class="qbadge"><span>Vraag</span><b>${S.qi + 1}</b></div>
+      ${splash ? `<div class="splash">${splash}${last && q.points === 'double' ? '<small>Dubbele punten</small>' : ''}</div>` : ''}
       <h1 class="qtext big">${esc(q.text)}</h1>
       <div class="bar"><i></i></div>
+    </main>`;
+    bindCommon();
+  }
+
+  function renderVideo() {
+    app.innerHTML = `<main class="screen videoscr">
+      ${topbar(qHeader() + ' · <b class="gold">Kijk goed!</b>')}
+      <div class="video"><div id="yt"></div></div>
+      <footer class="tvfoot"><span class="muted">Na het fragment volgt de vraag</span><button class="btn big" data-act="primary">Naar de vraag</button></footer>
+    </main>`;
+    bindCommon();
+    mountVideo();
+  }
+
+  function renderSuspense() {
+    const q = cur();
+    const n = Object.keys(S.answers).length;
+    app.innerHTML = `<main class="screen suspense">
+      ${topbar(qHeader())}
+      <h1 class="qtext small">${esc(q.text)}</h1>
+      ${q.type === 'quiz' || q.type === 'truefalse' ? `<div class="shake">${tiles(q, 'question')}</div>` : ''}
+      <div class="suspense-msg"><span>${n === players().length ? 'Iedereen heeft geantwoord' : 'De tijd is om'}</span><b>Wat is het goede antwoord?</b></div>
     </main>`;
     bindCommon();
   }
@@ -457,11 +569,12 @@
       <h1 class="qtext">${esc(q.text)}</h1>
       <div class="qmid">
         <div class="timer" id="timer"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44"/><circle class="ring" cx="50" cy="50" r="44" style="stroke-dashoffset:${276.5 * (1 - Math.max(0, S.qStart + S.qDur - Date.now()) / S.qDur)}"/></svg><b>${rem}</b></div>
-        ${q.image_url ? `<img class="qimg" src="${esc(q.image_url)}" alt="">` : '<div class="qimg empty"></div>'}
+        ${q.image_url ? `<img class="qimg" src="${esc(q.image_url)}" alt="">` : ytId(q.video_url) ? `<img class="qimg" src="https://i.ytimg.com/vi/${ytId(q.video_url)}/hqdefault.jpg" alt="">` : '<div class="qimg empty"></div>'}
         <div class="answered"><span id="answered">${Object.keys(S.answers).length}</span><small>antwoorden</small></div>
       </div>
       ${body}
-      <footer class="tvfoot"><span></span><button class="btn ghost" data-act="reveal">Tijd stoppen</button></footer>
+      <footer class="tvfoot"><div class="who">${players().map(p => `<span class="wchip ${S.answers[p.id] ? 'on' : ''}" data-who="${esc(p.id)}">${esc(p.name)}</span>`).join('')}</div>
+        <button class="btn ghost" data-act="reveal">Tijd stoppen</button></footer>
     </main>`;
     bindCommon();
   }
@@ -512,17 +625,41 @@
   }
 
   function renderScoreboard() {
-    const r = ranks().slice(0, 5);
+    const all = ranks(), r = all.slice(0, 5);
     const last = S.qi >= S.questions.length - 1;
+    const prev = S.prevRanks || {}, prevScores = S.prevScores || {};
+    const leader = all[0];
+    const newLeader = S.qi > 0 && leader && S.prevLeader && leader.id !== S.prevLeader && leader.score > 0;
+    const gap = all.length > 1 ? all[0].score - all[1].score : 0;
+    const move = p => { const d = (prev[p.id] || p.rank) - p.rank; return d > 0 ? `<span class="mv up">▲ ${d}</span>` : d < 0 ? `<span class="mv down">▼ ${-d}</span>` : ''; };
     app.innerHTML = `<main class="screen scoreboard">
       ${topbar(qHeader())}
       <h1 class="title">Tussenstand</h1>
-      <ol class="board">${r.map((p, i) => `<li style="animation-delay:${i * 0.12}s">
-        <span class="rank">${p.rank}</span><span class="name">${esc(p.name)}${(S.players[p.id]?.streak || 0) >= 2 ? `<small class="streak">reeks ${S.players[p.id].streak}</small>` : ''}</span>
-        <span class="delta">${p.last ? '+' + p.last : ''}</span><span class="score">${p.score}</span></li>`).join('')}</ol>
+      ${newLeader ? `<div class="banner">Nieuwe koploper: <b>${esc(leader.name)}</b></div>` : gap > 0 && gap < 400 && all.length > 1 ? `<div class="banner calm">Het is spannend: nog maar <b>${gap}</b> punten verschil!</div>` : ''}
+      <ol class="board">${r.map((p, i) => `<li data-id="${esc(p.id)}" data-old="${Math.min(prev[p.id] || p.rank, r.length + 1)}">
+        <span class="rank">${p.rank}</span><span class="name">${esc(p.name)}${move(p)}${(S.players[p.id]?.streak || 0) >= 2 ? `<small class="streak">reeks van ${S.players[p.id].streak} goed</small>` : ''}</span>
+        <span class="delta">${p.last ? '+' + p.last : ''}</span><span class="score" data-from="${prevScores[p.id] ?? p.score}" data-to="${p.score}">${prevScores[p.id] ?? p.score}</span></li>`).join('')}</ol>
       <footer class="tvfoot"><span></span><button class="btn big" data-act="primary">${last ? 'Naar de uitslag' : 'Volgende vraag'}</button></footer>
     </main>`;
     bindCommon();
+    // rijen starten op hun oude plek en schuiven naar de nieuwe
+    const rows = $$('.board li');
+    const h = rows[0] ? rows[0].getBoundingClientRect().height + parseFloat(getComputedStyle($('.board')).rowGap || 0) : 0;
+    rows.forEach((li, i) => { li.style.transform = `translateY(${(Number(li.dataset.old) - 1 - i) * h}px)`; });
+    setTimeout(() => {
+      rows.forEach(li => { li.style.transition = 'transform .9s cubic-bezier(.2,.8,.2,1)'; li.style.transform = ''; });
+      $$('.board .score').forEach(el => countUp(el, Number(el.dataset.from), Number(el.dataset.to)));
+    }, 700);
+    if (newLeader) setTimeout(() => Sound.sting(), 900);
+  }
+  function countUp(el, from, to) {
+    if (from === to) return;
+    const t0 = performance.now(), dur = 1200;
+    (function f(t) {
+      const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = Math.round(from + (to - from) * e);
+      if (k < 1) requestAnimationFrame(f);
+    })(t0);
   }
 
   function renderPodium() {

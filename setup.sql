@@ -46,3 +46,9 @@ create policy "kerstquiz bestanden lezen" on storage.objects for select using (b
 
 drop policy if exists "kerstquiz bestanden bijwerken" on storage.objects;
 create policy "kerstquiz bestanden bijwerken" on storage.objects for update to authenticated using (bucket_id = 'kerstquiz') with check (bucket_id = 'kerstquiz');
+
+-- YouTube-fragmenten bij vragen
+alter table public.questions
+  add column if not exists video_url text,
+  add column if not exists video_start int,
+  add column if not exists video_end int;
