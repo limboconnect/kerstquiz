@@ -2,7 +2,7 @@
 // - Eigen muziekbestanden (geüpload via beheer) hebben voorrang.
 // - Anders: in de browser gegenereerde muziek met galm. Lobby = "Jingle Bells" (1857, publiek domein).
 window.Sound = (() => {
-  let ctx = null, master = null, dry = null, wet = null, bus = null, loopTimer = null;
+  let ctx = null, master = null, sfxBus = null, dry = null, wet = null, bus = null, loopTimer = null;
   let muted = localStorage.getItem('kq_muted') === '1';
   let tracks = {};           // { lobby: url, vraag: url, podium: url }
   let audioEl = null;        // speelt een eigen muziekbestand
@@ -31,6 +31,7 @@ window.Sound = (() => {
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -14; comp.ratio.value = 3;
       master.connect(comp); comp.connect(ctx.destination);
+      sfxBus = ctx.createGain(); sfxBus.gain.value = muted ? 0 : 1; sfxBus.connect(comp);
       dry = ctx.createGain(); dry.gain.value = 0.85; dry.connect(master);
       const rev = ctx.createConvolver(); rev.buffer = makeImpulse(2.6, 3);
       wet = ctx.createGain(); wet.gain.value = 0.32;
@@ -55,7 +56,7 @@ window.Sound = (() => {
     if (!buffers[k] || !init()) return null;
     const src = ctx.createBufferSource(); src.buffer = buffers[k];
     const g = ctx.createGain(); g.gain.value = vol;
-    src.connect(g); g.connect(master);
+    src.connect(g); g.connect(sfxBus);
     const t = ctx.currentTime + 0.01;
     src.start(t);
     if (stopAfter) { g.gain.setValueAtTime(vol, t + stopAfter - 0.25); g.gain.linearRampToValueAtTime(0.0001, t + stopAfter); src.stop(t + stopAfter + 0.05); }
@@ -148,7 +149,7 @@ window.Sound = (() => {
     };
     run();
   }
-  function playFile(url, { loop: lp = true, volume = 0.8 } = {}) {
+  function playFile(url, { loop: lp = true, volume = 0.6 } = {}) {
     stopLoop();
     const a = new Audio(url);
     a.loop = lp; a.volume = muted ? 0 : 0; a.crossOrigin = 'anonymous';
@@ -220,7 +221,7 @@ window.Sound = (() => {
     if (!init()) return;
     const t0 = ctx.currentTime + 0.05;
     if (buffers.trom) {
-      playBuf('trom', { vol: 0.9, stopAfter: seconds + 0.15 });
+      playBuf('trom', { vol: 1, stopAfter: seconds + 0.15 });
       if (hit) { kick(t0 + seconds, 0.6); noise(t0 + seconds, 1.4, 0.3, null, { hp: 3000 }); }
       return;
     }
@@ -255,8 +256,8 @@ window.Sound = (() => {
   }
   function fanfare() {
     if (!init()) return;
-    playBuf('applaus', { vol: 0.8 });
-    if (tracks.podium) { playFile(tracks.podium, { loop: false, volume: 0.9 }); return; }
+    playBuf('applaus', { vol: 1 });
+    if (tracks.podium) { playFile(tracks.podium, { loop: false, volume: 0.6 }); return; }
     const t = ctx.currentTime + 0.05;
     const notes = [['G4', 0, .22], ['C5', .22, .22], ['E5', .44, .22], ['G5', .66, 1.1], ['E5', 1.8, .2], ['G5', 2.0, 1.8]];
     notes.forEach(([n, d, l]) => {
@@ -274,7 +275,7 @@ window.Sound = (() => {
     notes.forEach((n, i) => bell(N(n), t + i * step, 0.6, vol));
   }
   const fx = {
-    join: () => { if (!init()) return; if (playBuf('pop', { vol: 0.9 })) return; const t = ctx.currentTime + 0.01; bell(N('G5'), t, 0.7, 0.14); bell(N('D6'), t + 0.08, 0.7, 0.1); },
+    join: () => { if (!init()) return; if (playBuf('pop', { vol: 1 })) return; const t = ctx.currentTime + 0.01; bell(N('G5'), t, 0.7, 0.14); bell(N('D6'), t + 0.08, 0.7, 0.1); },
     tick: () => { if (!init()) return; osc('square', 1500, ctx.currentTime + 0.01, 0.05, 0.05); },
     whoosh: () => {
       if (!init()) return;
@@ -287,10 +288,10 @@ window.Sound = (() => {
       s.start(t); s.stop(t + 0.9);
       bell(N('C6'), t + 0.55, 1.2, 0.1); bell(N('G6'), t + 0.62, 1.2, 0.06);
     },
-    correct: () => { if (!playBuf('goed', { vol: 0.9 })) seq(['C5', 'E5', 'G5', 'C6'], 0.08, 0.14); },
+    correct: () => { if (!playBuf('goed', { vol: 1 })) seq(['C5', 'E5', 'G5', 'C6'], 0.08, 0.14); },
     wrong: () => {
       if (!init()) return;
-      if (playBuf('fout', { vol: 0.8 })) return;
+      if (playBuf('fout', { vol: 1 })) return;
       const t = ctx.currentTime + 0.02;
       ['E3', 'C3'].forEach((n, i) => osc('sawtooth', N(n), t + i * 0.2, 0.45, 0.06, null, { filter: 800 }));
     },
@@ -313,7 +314,8 @@ window.Sound = (() => {
     muted = m;
     localStorage.setItem('kq_muted', m ? '1' : '0');
     if (master) master.gain.value = m ? 0 : VOL;
-    if (audioEl) audioEl.volume = m ? 0 : (audioEl._target || 0.8);
+    if (sfxBus) sfxBus.gain.value = m ? 0 : 1;
+    if (audioEl) audioEl.volume = m ? 0 : (audioEl._target || 0.6);
   }
   function setTracks(t) { tracks = t || {}; }
 
