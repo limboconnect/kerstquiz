@@ -2,12 +2,12 @@
 (() => {
   const { sb, cfg, SHAPES, shapeSvg, esc, normQuestion, TYPE_LABELS, DEMO, uid, $, $$ } = KQ;
   const app = $('#app');
-  let list = [], editing = null, busy = false, music = {}, games = null;
+  let list = [], editing = null, busy = false, music = {}, games = null, lobbyList = [];
   // meerdere quizzen (tabel "quizzes"); zonder die tabel werkt alles zoals vroeger met één lijst
   let quizzes = [], multi = false, quizId = localStorage.getItem('kq_admin_quiz') || null;
   const withQuiz = row => multi && quizId ? { ...row, quiz_id: quizId } : row;
   const quizName = () => (quizzes.find(x => x.id === quizId) || {}).name || 'Kerstquiz';
-  const SLOTS = [['lobby', 'Lobby (wachten op spelers)'], ['vraag', 'Tijdens een vraag'], ['podium', 'Podium (eindstand)']];
+  const SLOTS = [['lobby', 'Lobby, los nummer (zonder afspeellijst)'], ['vraag', 'Tijdens een vraag'], ['podium', 'Podium (eindstand)']];
 
   const blankQ = () => ({ type: 'quiz', text: '', round: '', image_url: null, answers: ['', '', '', ''], correct: [0],
     slider_min: 0, slider_max: 100, slider_step: 1, margin: 0, time_limit: 20, points: 'standard',
@@ -61,7 +61,9 @@
     const gm = await sb.from('games').select('id,played_at,quiz_name,winner,winner_score,players').order('played_at', { ascending: false });
     games = gm.error ? null : (gm.data || []);
     const m = await sb.storage.from(cfg.bucket).list('muziek');
-    (m.data || []).forEach(f => { music[f.name] = f.updated_at || ''; });
+    (m.data || []).forEach(f => { if (f.id) music[f.name] = f.updated_at || ''; });
+    const ll = await sb.storage.from(cfg.bucket).list('muziek/lobbylijst', { limit: 100, sortBy: { column: 'name', order: 'asc' } });
+    lobbyList = (ll.data || []).filter(f => f.id);
     renderList();
   }
 
@@ -103,6 +105,13 @@
       <section class="card">
         <h2>Muziek (optioneel)</h2>
         <p class="muted small">Upload een mp3 of m4a. Zonder upload speelt de standaardmuziek. Gratis muziek vind je bijvoorbeeld op pixabay.com/music.</p>
+        <div class="musrow lobbylist">
+          <span class="muslabel">Lobby-afspeellijst<small class="muted">${lobbyList.length ? `${lobbyList.length + (music.lobby !== undefined ? 1 : 0)} eigen nummers, in willekeurige volgorde` : 'nog leeg: dan speelt het nummer hieronder'}</small></span>
+          <label class="btn ghost sm filebtn">Nummers toevoegen<input type="file" accept="audio/*" multiple id="lladd" hidden></label>
+          ${lobbyList.length ? `<ul class="lltracks">${lobbyList.map(f => `<li><span>${esc(f.name.replace(/^\d+-/, ''))}</span>
+            <audio controls preload="none" src="${esc(sb.storage.from(cfg.bucket).getPublicUrl('muziek/lobbylijst/' + f.name).data.publicUrl)}"></audio>
+            <button class="btn ghost sm danger" data-lldel="${esc(f.name)}">Verwijderen</button></li>`).join('')}</ul>` : ''}
+        </div>
         ${SLOTS.map(([k, label]) => `<div class="musrow">
           <span class="muslabel">${label}<small class="muted">${music[k] !== undefined ? 'eigen upload' : 'standaard'}</small></span>
           ${music[k] !== undefined ? `<audio controls preload="none" src="${esc(sb.storage.from(cfg.bucket).getPublicUrl('muziek/' + k).data.publicUrl + '?v=' + encodeURIComponent(music[k]))}"></audio>
@@ -173,6 +182,13 @@
     $$('[data-up]').forEach(b => b.onclick = () => move(Number(b.dataset.up), -1));
     $$('[data-mup]').forEach(i => i.onchange = () => uploadMusic(i.dataset.mup, i.files[0]));
     $$('[data-mdel]').forEach(b => b.onclick = () => removeMusic(b.dataset.mdel));
+    $('#lladd').onchange = e => addLobbyTracks([...e.target.files]);
+    $$('[data-lldel]').forEach(b => b.onclick = async () => {
+      if (!confirm('Dit nummer uit de lobby-afspeellijst verwijderen?')) return;
+      const { error } = await sb.storage.from(cfg.bucket).remove(['muziek/lobbylijst/' + b.dataset.lldel]);
+      if (error) { $('#musstat').textContent = 'Verwijderen mislukt: ' + error.message; return; }
+      loadList();
+    });
     $$('[data-down]').forEach(b => b.onclick = () => move(Number(b.dataset.down), 1));
     $$('[data-gdel]').forEach(b => b.onclick = async () => {
       if (!confirm('Dit spel uit de hall of fame verwijderen?')) return;
@@ -442,6 +458,19 @@
     if (music[slot] !== undefined) await sb.storage.from(cfg.bucket).remove([path]);
     const { error } = await sb.storage.from(cfg.bucket).upload(path, file, { contentType: file.type || 'audio/mpeg', cacheControl: '60', upsert: true });
     if (error) { stat.textContent = 'Uploaden mislukt: ' + error.message; return; }
+    loadList();
+  }
+  async function addLobbyTracks(files) {
+    const stat = $('#musstat');
+    let n = 0;
+    for (const file of files) {
+      if (file.size > 45 * 1024 * 1024) { stat.textContent = `${file.name} is te groot (max. 45 MB), overgeslagen.`; continue; }
+      n++;
+      stat.textContent = `Uploaden ${n} van ${files.length}: ${file.name}…`;
+      const safe = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.\- ]+/g, '').replace(/\s+/g, '-').slice(-80) || 'nummer.mp3';
+      const { error } = await sb.storage.from(cfg.bucket).upload(`muziek/lobbylijst/${Date.now()}-${safe}`, file, { contentType: file.type || 'audio/mpeg', cacheControl: '3600' });
+      if (error) { stat.textContent = `Uploaden van ${file.name} mislukt: ${error.message}`; return; }
+    }
     loadList();
   }
   async function removeMusic(slot) {

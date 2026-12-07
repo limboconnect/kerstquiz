@@ -954,8 +954,14 @@
           t[f.name] = sb.storage.from(KQ.cfg.bucket).getPublicUrl('muziek/' + f.name).data.publicUrl + '?v=' + encodeURIComponent(f.updated_at || '');
         }
       });
+      // meerdere eigen lobbynummers (map muziek/lobbylijst)
+      const ll = await sb.storage.from(KQ.cfg.bucket).list('muziek/lobbylijst', { limit: 100 });
+      const own = (ll.data || []).filter(f => f.id && /\.(mp3|m4a|aac|ogg|wav)$/i.test(f.name))
+        .map(f => sb.storage.from(KQ.cfg.bucket).getPublicUrl('muziek/lobbylijst/' + f.name).data.publicUrl);
+      if (own.length) t.lobbyList = !String(t.lobby).startsWith('music/') ? [t.lobby, ...own] : own;
       Sound.setTracks(t);
-      musicInfo = Object.keys(t).filter(k => !String(t[k]).startsWith('music/'));
+      musicInfo = Object.keys(t).filter(k => k !== 'lobbyList' && !String(t[k]).startsWith('music/'));
+      if (own.length) musicInfo = musicInfo.filter(k => k !== 'lobby').concat(`lobby: ${t.lobbyList.length} nummers`);
     } catch (e) { console.warn(e); }
   }
   let musicInfo = [];

@@ -645,3 +645,6 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; color: v
 .phit span { font-size: 90px; }
 .phit b { font-size: 1.4em; }
 @keyframes phit { 0% { opacity: 0; transform: scale(1.4); } 12% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
+.lltracks { flex-basis: 100%; list-style: none; margin: 4px 0 0; padding: 0; }
+.lltracks li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px dashed rgba(255,255,255,.08); }
+.lltracks li span { flex: 1 1 180px; font-size: .9em; word-break: break-all; }

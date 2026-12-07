@@ -159,7 +159,20 @@ window.Sound = (() => {
     const step = () => { if (audioEl !== a) return; a.volume = Math.min(target, a.volume + 0.05); if (a.volume < target) setTimeout(step, 60); };
     step();
     a._target = volume;
-    return true;
+    return a;
+  }
+  // Afspeellijst: nummers achter elkaar in willekeurige volgorde
+  function playList(urls) {
+    const list = urls.slice();
+    for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    let i = 0;
+    const next = () => {
+      const a = playFile(list[i % list.length], { loop: list.length === 1 });
+      const go = () => { if (audioEl === a) { i++; next(); } };
+      a.addEventListener('ended', go);
+      a.addEventListener('error', () => setTimeout(go, 500));
+    };
+    next();
   }
 
   const JINGLE = [
@@ -216,7 +229,11 @@ window.Sound = (() => {
   // ---------- Openbare functies ----------
   let musicOff = localStorage.getItem('kq_music_off') === '1';
   function track(url) { if (musicOff || !init() || !url) return; playFile(url, { loop: true, volume: 0.6 }); }
-  function lobby() { if (musicOff || !init()) return; tracks.lobby ? playFile(tracks.lobby) : lobbySynth(); }
+  function lobby() {
+    if (musicOff || !init()) return;
+    if (tracks.lobbyList && tracks.lobbyList.length) return playList(tracks.lobbyList);
+    tracks.lobby ? playFile(tracks.lobby) : lobbySynth();
+  }
   function question() { if (musicOff || !init()) return; tracks.vraag ? playFile(tracks.vraag) : questionSynth(); }
 
   function drumroll(seconds = 3.4, hit = true) {
