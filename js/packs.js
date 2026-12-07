@@ -169,6 +169,52 @@ window.KQPacks = (() => {
     snd('mixer', 'Een blender', 'Een koffiemolen', 'Een boormachine', 'Een grasmaaier')
   ];
 
+  // ---------- Buzzer-rondes: wie het eerst drukt, antwoordt hardop ----------
+  const bz = (text, answer) => ({ type: 'buzzer', text, answers: [], correct: [answer], time_limit: 30 });
+  PACKS['Buzzer: algemene kennis'] = [
+    bz('Wat is de hoofdstad van Australië?', 'Canberra'),
+    bz('Hoeveel poten heeft een spin?', '8'),
+    bz('Welk land werd in 2010 wereldkampioen voetbal?', 'Spanje'),
+    bz('Wie schilderde De Nachtwacht?', 'Rembrandt'),
+    bz('Wat is het scheikundig symbool van goud?', 'Au'),
+    bz('Welke planeet staat het dichtst bij de zon?', 'Mercurius'),
+    bz('In welk jaar viel de Berlijnse Muur?', '1989'),
+    bz('Wat is de hoofdstad van Canada?', 'Ottawa'),
+    bz('Hoeveel provincies heeft Nederland?', '12'),
+    bz('Wat is het grootste dier ter wereld?', 'Blauwe vinvis'),
+    bz('Wie zette als eerste mens een voet op de maan?', 'Neil Armstrong'),
+    bz('Wat is de hoofdstad van Nederlands Limburg?', 'Maastricht'),
+    bz('Hoe heet de munteenheid van Japan?', 'Yen'),
+    bz('Uit hoeveel kaarten bestaat een spel kaarten zonder jokers?', '52'),
+    bz('Wat is het snelste landdier?', 'Jachtluipaard'),
+    bz('Welke kleur krijg je als je blauw en geel mengt?', 'Groen'),
+    bz('Hoeveel uur zitten er in een week?', '168'),
+    bz('Wat is het hoogste punt van het Nederlandse vasteland?', 'Vaalserberg'),
+    bz('Hoeveel snaren heeft een gewone gitaar?', '6'),
+    bz('Welke oceaan is de grootste?', 'Grote of Stille Oceaan')
+  ];
+  PACKS['Buzzer: kerst'] = [
+    bz('Hoe heet het rendier met de rode neus?', 'Rudolf'),
+    bz('Wie schreef het verhaal "A Christmas Carol"?', 'Charles Dickens'),
+    bz('Hoe heet de gierige hoofdpersoon uit "A Christmas Carol"?', 'Ebenezer Scrooge'),
+    bz('Op welke datum is het Driekoningen?', '6 januari'),
+    bz('In welke Finse stad staat het bekende Kerstmandorp?', 'Rovaniemi'),
+    bz('Hoe heet de film waarin Kevin met kerst per ongeluk alleen thuis achterblijft?', 'Home Alone'),
+    bz('Wat betekent "Feliz Navidad"?', 'Vrolijk kerstfeest'),
+    bz('Welke vogel staat in Engeland traditioneel op het kerstmenu?', 'Kalkoen'),
+    bz('Hoeveel rendieren trekken de slee van de kerstman, Rudolf niet meegerekend?', '8'),
+    bz('Welke groene plant met witte bessen hangt boven de deur om onder te zoenen?', 'Maretak (mistletoe)'),
+    bz('Wie zingt "All I Want for Christmas Is You"?', 'Mariah Carey'),
+    bz('Welke kleur heeft het pak van de kerstman meestal?', 'Rood'),
+    bz('In welk land is de traditie van de kerstboom ontstaan?', 'Duitsland'),
+    bz('Hoe heet het groene wezen dat kerst wil stelen in het boek van Dr. Seuss?', 'De Grinch'),
+    bz('Welke drank met ei, melk en suiker drinken Engelsen en Amerikanen met kerst?', 'Eggnog')
+  ];
+  PACKS['Buzzer: raad het geluid'] = PACKS['Raad het geluid'].map(x => ({
+    ...bz('Wat hoor je? Druk zodra je het weet!', x.answers[0]),
+    media_url: x.media_url, media_type: 'audio', video_start: 0, video_end: null
+  }));
+
   // ---------- Familie-polls: stemmen op elkaar, geen punten ----------
   const poll = text => ({ type: 'poll', text, answers: [], correct: [], effect: 'players', points: 'none', time_limit: 20 });
   PACKS['Familie-polls'] = [
