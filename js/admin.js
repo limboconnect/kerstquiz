@@ -203,6 +203,10 @@
         ${own ? ans.map((a, i) => `<div class="ansrow"><span class="shape" style="background:${SHAPES[i].color}">${shapeSvg(i, 22)}</span>
           <input name="a${i}" maxlength="60" value="${esc(a)}" placeholder="Keuze ${i + 1}${i > 1 ? ' (optioneel)' : ''}" aria-label="Keuze ${i + 1}"></div>`).join('') : ''}
         <p class="muted small">Geen goed of fout en geen punten: de uitslag verschijnt als grafiek.</p></fieldset>`;
+    } else if (q.type === 'list') {
+      specific = `<fieldset><legend>Goede antwoorden (één per regel)</legend>
+        <textarea name="listacc" rows="8" placeholder="Rudolf / Rudolph&#10;Dasher&#10;Dancer / Danser">${esc((q.correct || []).join('\n'))}</textarea>
+        <p class="muted small">Zet andere schrijfwijzen achter een <b>/</b> op dezelfde regel. Hoofdletters, accenten en één tikfout maken niet uit. Elk goed antwoord is 200 punten waard.</p></fieldset>`;
     } else if (q.type === 'buzzer') {
       specific = `<fieldset><legend>Goede antwoord</legend>
         <input name="buzans" maxlength="80" value="${esc(q.correct[0] ?? '')}" placeholder="Bijv. Jingle Bells">
@@ -271,6 +275,7 @@
       if (t === 'slider') { editing.correct = []; }
       if (t === 'type') { editing.correct = []; }
       if (t === 'buzzer') { editing.answers = []; editing.correct = []; editing.time_limit = 30; }
+      if (t === 'list') { editing.answers = []; editing.correct = []; editing.time_limit = 60; }
       if (t === 'poll') { editing.answers = []; editing.correct = []; editing.effect = 'players'; editing.points = 'none'; }
       renderForm();
     };
@@ -309,6 +314,8 @@
       q.answers = kept.map(x => x.a);
       q.correct = kept.map((x, i) => x.c ? i : -1).filter(i => i >= 0);
       q._raw = raw;
+    } else if (q.type === 'list') {
+      q.answers = []; q.correct = f.listacc.value.split('\n').map(x => x.trim()).filter(Boolean);
     } else if (q.type === 'buzzer') {
       const v = f.buzans.value.trim();
       q.answers = []; q.correct = v ? [v] : [];
@@ -342,6 +349,7 @@
       if (q.correct[0] < q.slider_min || q.correct[0] > q.slider_max) return 'Het goede antwoord moet tussen minimum en maximum liggen.';
     }
     if (q.type === 'buzzer' && !q.correct.length) return 'Vul het goede antwoord in.';
+    if (q.type === 'list' && q.correct.length < 2) return 'Vul minimaal 2 goede antwoorden in.';
     if (q.type === 'type' && !q.correct.length) return 'Vul minimaal één goed antwoord in.';
     if (q.type === 'poll' && q.effect !== 'players' && q.answers.length < 2) return 'Vul minimaal 2 keuzes in.';
     return '';

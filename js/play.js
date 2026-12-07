@@ -74,6 +74,7 @@
       .on('broadcast', { event: 'got' }, ({ payload }) => {
         if (payload.id === pid) { gotQi = payload.qi; clearTimeout(resendT); }
       })
+      .on('broadcast', { event: 'listres' }, ({ payload }) => onListRes(payload))
       .on('broadcast', { event: 'kicked' }, ({ payload }) => {
         if (payload.id === pid) { kicked = true; sb.removeChannel(ch); ch = null; renderJoin('Je bent uit het spel gehaald door de quizmaster.'); }
       })
@@ -196,9 +197,55 @@
     }, 250);
   }
 
+  // ---------- Opsommen ----------
+  let myList = { qi: -1, entries: [], found: 0 };
+  function listHtml() {
+    return myList.entries.slice().reverse().map(e => `<li class="${e.st}">${esc(e.label || e.v)}<span>${e.st === 'hit' ? '✓' : e.st === 'miss' ? '✗' : e.st === 'dup' ? 'had je al' : '…'}</span></li>`).join('');
+  }
+  function onListRes({ id, qi, value, hit, dup, label, full } = {}) {
+    if (id !== pid || qi !== myList.qi) return;
+    const e = myList.entries.find(x => x.st === 'wait' && x.v === value);
+    if (e) { e.st = full ? 'miss' : hit >= 0 ? 'hit' : dup ? 'dup' : 'miss'; if (hit >= 0) e.label = label; }
+    if (hit >= 0) { myList.found++; navigator.vibrate?.(40); Sound.correct(); }
+    const ul = $('#plist'); if (ul) ul.innerHTML = listHtml();
+    const c = $('#lcount'); if (c) c.textContent = myList.found;
+  }
+  function vList() {
+    const q = st.q;
+    if (myList.qi !== st.qi) myList = { qi: st.qi, entries: [], found: 0 };
+    if (answeredQi === st.qi) {
+      screen(`<h1 class="ptitle">Klaar!</h1><p class="psub">${myList.found} van ${q.count} gevonden</p><ul class="plistres">${listHtml()}</ul>`, 'pcenter');
+      return;
+    }
+    screen(`<div class="pqhead"><span class="muted">Vraag ${st.qi + 1}/${st.total}</span><span class="ptimer" id="pt">${remainingSec()}</span></div>
+      <p class="pq small">${esc(q.text)}</p>
+      <p class="muted small"><b id="lcount">${myList.found}</b> van ${q.count} gevonden</p>
+      <form id="lf" class="ptype lrow" autocomplete="off"><input id="li" maxlength="40" placeholder="Typ een antwoord" aria-label="Antwoord" autocapitalize="off"><button class="btn" type="submit">Voeg toe</button></form>
+      <ul class="plistres" id="plist">${listHtml()}</ul>
+      <button class="btn ghost" id="ldone">Ik ben klaar</button>`, 'pq-screen');
+    const inp = $('#li');
+    inp.focus();
+    $('#lf').onsubmit = e => {
+      e.preventDefault();
+      const v = inp.value.trim().slice(0, 40);
+      if (!v) return;
+      inp.value = ''; inp.focus();
+      myList.entries.push({ v, st: 'wait' });
+      $('#plist').innerHTML = listHtml();
+      send('guess', { id: pid, qi: st.qi, value: v });
+    };
+    $('#ldone').onclick = () => { answeredQi = st.qi; send('listdone', { id: pid, qi: st.qi }); render(); };
+    clock = setInterval(() => {
+      const sec = remainingSec(), el = $('#pt');
+      if (el) el.textContent = sec;
+      if (sec <= 0) { clearInterval(clock); $$('#lf input, #lf button, #ldone').forEach(x => x.disabled = true); if (el) el.textContent = 'Tijd!'; }
+    }, 250);
+  }
+
   function vQuestion() {
     const q = st.q;
     if (q.type === 'buzzer') return vBuzz();
+    if (q.type === 'list') return vList();
     if (answeredQi === st.qi) {
       if (q.type === 'poll') { screen(`<h1 class="ptitle">Gestemd!</h1><p class="muted">Benieuwd wat de rest vindt…</p>`, 'pcenter'); return; }
       screen(`<h1 class="ptitle">Antwoord verstuurd!</h1><p class="muted">Spannend… even wachten op de rest.</p>`, 'pcenter');
@@ -274,6 +321,7 @@
     }
     let cls, title, sub;
     if (st.q?.type === 'buzzer' && !r?.correct && !r?.wrong) { cls = 'late'; title = r?.buzzed ? 'Net niet' : 'Gemist'; sub = r?.buzzed ? 'Iemand was je voor' : 'Geen punten deze ronde'; }
+    else if (st.q?.type === 'list') { const f = (r?.found || []).length; cls = r?.correct ? 'good' : f ? 'bad' : 'late'; title = r?.correct ? 'Goed bezig!' : f ? 'Niet slecht' : 'Helaas!'; sub = `${f} van ${st.q.count} genoemd${r?.points ? ` · +${r.points + (r.bonus || 0)} punten` : ''}`; }
     else if (st.q?.type === 'buzzer' && r?.wrong) { cls = 'bad'; title = 'Helaas!'; sub = 'Dat was niet goed'; }
     else if (!r || !r.answered) { cls = 'late'; title = 'Te laat!'; sub = 'Geen antwoord gegeven'; }
     else if (r.correct) { cls = 'good'; title = 'Goed!'; sub = st.q.points === 'none' ? 'Oefenvraag, geen punten' : `+${r.points + r.bonus} punten`; }

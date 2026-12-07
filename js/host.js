@@ -1,6 +1,6 @@
 // Tv-scherm: leidt het spel en houdt de score bij
 (() => {
-  const { sb, SHAPES, shapeSvg, esc, typeMatches, normQuestion, DEMO, $, $$ } = KQ;
+  const { sb, SHAPES, shapeSvg, esc, typeMatches, normQuestion, listItems, DEMO, $, $$ } = KQ;
   const LS = 'kq_host_v1';
   const app = $('#app');
 
@@ -52,6 +52,8 @@
     ch.on('broadcast', { event: 'join' }, ({ payload }) => onJoin(payload))
       .on('broadcast', { event: 'answer' }, ({ payload }) => onAnswer(payload))
       .on('broadcast', { event: 'buzz' }, ({ payload }) => onBuzz(payload))
+      .on('broadcast', { event: 'guess' }, ({ payload }) => onGuess(payload))
+      .on('broadcast', { event: 'listdone' }, ({ payload }) => onListDone(payload))
       .on('broadcast', { event: 'sync' }, () => sendState())
       .on('presence', { event: 'sync' }, () => {
         online = new Set(Object.keys(ch.presenceState()));
@@ -73,7 +75,7 @@
   function publicQ(q) {
     return { type: q.type, text: q.text, image_url: q.image_url || null, answers: q.answers,
       slider_min: q.slider_min, slider_max: q.slider_max, slider_step: q.slider_step,
-      time_limit: q.time_limit, points: q.points, round: q.round || '', media_type: q.media_type || (q.video_url ? 'video' : null), effect: q.effect || null };
+      time_limit: q.time_limit, points: q.points, round: q.round || '', count: q.type === 'list' ? listItems(q).length : undefined, media_type: q.media_type || (q.video_url ? 'video' : null), effect: q.effect || null };
   }
   function sendState() {
     const st = { phase: S.phase, pin: S.pin, qi: S.qi, total: S.questions.length, paused: !!S.paused,
@@ -128,7 +130,7 @@
   }
 
   function onAnswer({ id, qi, value } = {}) {
-    if (S.phase !== 'question' || qi !== S.qi || !S.players[id] || S.paused || cur().type === 'buzzer') return;
+    if (S.phase !== 'question' || qi !== S.qi || !S.players[id] || S.paused || cur().type === 'buzzer' || cur().type === 'list') return;
     if (!S.answers[id]) {
       S.answers[id] = { value, t: Date.now() - S.qStart };
       save();
@@ -387,6 +389,7 @@
     S.qStart = Date.now();
     S.qDur = cur().time_limit * 1000;
     S.buzz = cur().type === 'buzzer' ? { order: [], out: [], turn: null, rem: 0, winner: null } : null;
+    S.lists = cur().type === 'list' ? {} : null;
     save();
     render();
     sendState();
@@ -411,6 +414,47 @@
       else if (sec > 5) lastTickSec = sec;
       if (rem <= 0) reveal();
     }, 200);
+  }
+
+  // ---------- Opsommen: meerdere antwoorden per speler ----------
+  function onGuess({ id, qi, value } = {}) {
+    const q = cur();
+    if (S.phase !== 'question' || qi !== S.qi || q?.type !== 'list' || !S.players[id] || S.paused || !S.lists) return;
+    value = String(value || '').trim().slice(0, 40);
+    if (!value) return;
+    const items = listItems(q);
+    const L = S.lists[id] || (S.lists[id] = { found: [], tries: 0, done: false });
+    if (L.done || L.tries >= items.length * 2 + 5) return send('listres', { id, qi, value, hit: -1, full: true });
+    L.tries++;
+    const idx = items.findIndex(alts => typeMatches(value, alts));
+    const dup = idx >= 0 && L.found.includes(idx);
+    if (idx >= 0 && !dup) { L.found.push(idx); Sound.ping(); }
+    send('listres', { id, qi, value, hit: dup ? -1 : idx, dup, label: idx >= 0 ? items[idx][0] : null });
+    save();
+    updateListTiles();
+    if (L.found.length === items.length) onListDone({ id, qi });
+  }
+  function onListDone({ id, qi } = {}) {
+    if (S.phase !== 'question' || qi !== S.qi || !S.players[id] || !S.lists) return;
+    const L = S.lists[id] || (S.lists[id] = { found: [], tries: 0, done: false });
+    L.done = true;
+    if (!S.answers[id]) { S.answers[id] = { value: 'klaar', t: Date.now() - S.qStart }; Sound.ping(); }
+    send('got', { id, qi });
+    save(); updateLive(); sendRemote();
+    const expected = players().filter(p => online.has(p.id));
+    const need = expected.length ? expected : players();
+    if (need.every(p => S.answers[p.id])) reveal();
+  }
+  function updateListTiles() {
+    if (!S.lists) return;
+    $$('[data-li]').forEach(el => {
+      const i = Number(el.dataset.li);
+      const n = Object.values(S.lists).filter(L => L.found.includes(i)).length;
+      const was = el.classList.contains('found');
+      el.classList.toggle('found', n > 0);
+      el.querySelector('.lcnt').textContent = n ? n + '×' : '';
+      if (n && !was) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+    });
   }
 
   // ---------- Buzzer: wie het eerst drukt, antwoordt hardop ----------
@@ -531,6 +575,7 @@
     if (q.type === 'quiz' || q.type === 'truefalse') return q.correct.map(i => q.answers[Number(i)]).filter(Boolean).join(' / ');
     if (q.type === 'slider') return String(q.correct[0] ?? '') + (q.margin ? ` (±${q.margin})` : '');
     if (q.type === 'poll') return 'Familie-poll, geen goed antwoord';
+    if (q.type === 'list') return listItems(q).map(a => a[0]).join(', ');
     return (q.correct || []).join(' / ');
   }
   function sendRemote() {
@@ -650,14 +695,17 @@
         res[p.id] = { answered: !!a, correct: false, points: 0, bonus: 0, streak: p.streak || 0, value: a ? a.value : null, poll: true };
         continue;
       }
-      const ev = evaluate(q, a);
-      let pts = 0, bonus = 0;
-      if (a) nAns++;
+      const isList = q.type === 'list';
+      const L = isList ? (S.lists || {})[p.id] : null;
+      const found = L ? L.found.slice() : [];
+      const ev = isList ? { correct: found.length >= Math.ceil(listItems(q).length / 2), factor: 1 } : evaluate(q, a);
+      let pts = isList && q.points !== 'none' ? found.length * 200 * (q.points === 'double' ? 2 : 1) : 0, bonus = 0;
+      if (a || (L && L.tries)) nAns++;
       if (ev.correct) {
         nCorrect++;
         p.streak = (p.streak || 0) + 1;
         if (q.points !== 'none') {
-          pts = Math.round(1000 * (1 - Math.min(1, a.t / S.qDur) / 2) * ev.factor) * (q.points === 'double' ? 2 : 1);
+          if (!isList) pts = Math.round(1000 * (1 - Math.min(1, a.t / S.qDur) / 2) * ev.factor) * (q.points === 'double' ? 2 : 1);
           bonus = p.streak >= 2 ? Math.min((p.streak - 1) * 100, 500) : 0;
         }
       } else {
@@ -666,9 +714,10 @@
       p.last = pts + bonus;
       p.score = (p.score || 0) + pts + bonus;
       const sx = stt(p);
-      if (a) sx.answered++;
-      if (ev.correct) { sx.correct++; sx.maxStreak = Math.max(sx.maxStreak, p.streak); if (sx.fastest == null || a.t < sx.fastest) sx.fastest = a.t; }
-      res[p.id] = { answered: !!a, correct: ev.correct, points: pts, bonus, streak: p.streak, value: a ? a.value : null };
+      if (a || (L && L.tries)) sx.answered++;
+      if (ev.correct) { sx.correct++; sx.maxStreak = Math.max(sx.maxStreak, p.streak); if (!isList && (sx.fastest == null || a.t < sx.fastest)) sx.fastest = a.t; }
+      res[p.id] = { answered: !!(a || (L && L.tries)), correct: ev.correct, points: pts, bonus, streak: p.streak, value: isList ? null : a ? a.value : null };
+      if (isList) res[p.id].found = found;
     }
     S.results = res;
     S.phase = 'suspense';
@@ -807,6 +856,7 @@
       a.parentElement.classList.remove('bump'); void a.offsetWidth; a.parentElement.classList.add('bump');
     }
     $$('[data-who]').forEach(el => el.classList.toggle('on', !!S.answers[el.dataset.who]));
+    updateListTiles();
   }
   function bindCommon() {
     const m = $('#mute');
@@ -926,7 +976,7 @@
 
   function qHeader() {
     const q = cur();
-    return `${q.round ? esc(q.round) + ' · ' : ''}Vraag ${S.qi + 1} van ${S.questions.length}${q.points === 'double' ? ' · <b class="gold">Dubbele punten</b>' : ''}${q.points === 'none' && q.type !== 'poll' ? ' · Oefenvraag' : ''}${q.type === 'poll' ? ' · <b class="gold">Familie-poll</b>' : ''}${q.type === 'buzzer' ? ' · <b class="gold">Buzzer-vraag</b>' : ''}`;
+    return `${q.round ? esc(q.round) + ' · ' : ''}Vraag ${S.qi + 1} van ${S.questions.length}${q.points === 'double' ? ' · <b class="gold">Dubbele punten</b>' : ''}${q.points === 'none' && q.type !== 'poll' ? ' · Oefenvraag' : ''}${q.type === 'poll' ? ' · <b class="gold">Familie-poll</b>' : ''}${q.type === 'buzzer' ? ' · <b class="gold">Buzzer-vraag</b>' : ''}${q.type === 'list' ? ' · <b class="gold">Opsommen</b>' : ''}`;
   }
 
   function renderIntro() {
@@ -987,6 +1037,9 @@
           : `<p class="hint buzzhint">${b.out.length ? 'Fout! Wie weet het wel? ' : ''}Druk op de buzzer op je telefoon!</p>`}
         ${waiting.length || b.out.length ? `<div class="buzzq">${waiting.map((id, k) => `<span class="wchip on">${av(id, 'sm')}${esc(S.players[id]?.name || '')}&nbsp;<b>#${k + 2}</b></span>`).join('')}${b.out.map(id => `<span class="wchip out">${av(id, 'sm')}${esc(S.players[id]?.name || '')}</span>`).join('')}</div>` : ''}
       </div>`;
+    } else if (q.type === 'list') {
+      body = `<div class="listgrid">${listItems(q).map((_, i) => `<div class="ltile" data-li="${i}"><span>${i + 1}</span><b class="lcnt"></b></div>`).join('')}</div>
+        <p class="hint small">Typ zoveel mogelijk antwoorden op je telefoon · 200 punten per goed antwoord</p>`;
     } else if (q.type === 'poll' && q.effect === 'players') body = `<div class="pollnames">${(q.pollIds || []).map((id, i) => `<div class="pollname">${av(id, 'md')}<span>${esc(q.answers[i])}</span></div>`).join('')}</div><p class="hint">Stem op je telefoon! Er zijn geen punten te verdienen.</p>`;
     else if (q.type === 'poll') body = tiles(q, 'question') + '<p class="hint small">Familie-poll: geen goed of fout, geen punten.</p>';
     else if (q.type === 'quiz' || q.type === 'truefalse') body = tiles(q, 'question');
@@ -1007,6 +1060,7 @@
     </main>`;
     bindCommon();
     if (q.image_url && q.effect === 'pixel') startPixel(q.image_url);
+    updateListTiles();
   }
 
   // Foto begint grof gepixeld en wordt in ~85% van de tijd scherp
@@ -1046,7 +1100,13 @@
     const res = S.results || {};
     const vals = Object.entries(res).filter(([, r]) => r.answered);
     let body = '';
-    if (q.type === 'buzzer') {
+    if (q.type === 'list') {
+      const items = listItems(q);
+      body = `<div class="listgrid reveal">${items.map((alts, i) => {
+        const who = players().filter(p => (res[p.id]?.found || []).includes(i));
+        return `<div class="ltile ${who.length ? 'found' : 'miss'}" style="animation-delay:${i * 0.12}s"><b>${esc(alts[0])}</b><span class="lwho">${who.map(p => av(p.id, 'sm')).join('')}</span></div>`;
+      }).join('')}</div>`;
+    } else if (q.type === 'buzzer') {
       const win = Object.keys(res).find(id => res[id].correct);
       const wrong = Object.keys(res).filter(id => res[id].wrong);
       body = `<p class="bignum">Goed antwoord: <b>${esc(q.correct[0] || '')}</b></p>
@@ -1096,7 +1156,7 @@
       <h1 class="qtext small">${esc(q.text)}</h1>
       ${q.image_url && (q.effect === 'pixel' || (q.type !== 'quiz' && q.type !== 'truefalse')) ? `<img class="qimg sm" src="${esc(q.image_url)}" alt="">` : ''}
       ${body}
-      <footer class="tvfoot"><span class="count">${q.type === 'poll' ? `${vals.length} van ${players().length} gestemd` : q.type === 'buzzer' ? `${Object.values(res).filter(r => r.buzzed).length} keer gebuzzerd` : `${nOk} van ${players().length} goed`}</span>
+      <footer class="tvfoot"><span class="count">${q.type === 'poll' ? `${vals.length} van ${players().length} gestemd` : q.type === 'buzzer' ? `${Object.values(res).filter(r => r.buzzed).length} keer gebuzzerd` : q.type === 'list' ? `${Object.values(res).reduce((n, r) => n + (r.found || []).length, 0)} goede antwoorden in totaal` : `${nOk} van ${players().length} goed`}</span>
         <button class="btn big" data-act="primary">Volgende</button></footer>
     </main>`;
     bindCommon();

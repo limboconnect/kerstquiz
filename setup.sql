@@ -113,3 +113,7 @@ create policy "spellen opslaan" on public.games for insert to anon, authenticate
   with check (jsonb_array_length(players) <= 40 and coalesce(length(winner_avatar), 0) < 400000);
 drop policy if exists "spellen wissen" on public.games;
 create policy "spellen wissen" on public.games for delete to authenticated using (true);
+
+-- Opsommen-vragen
+alter table public.questions drop constraint if exists questions_type_check;
+alter table public.questions add constraint questions_type_check check (type in ('quiz', 'truefalse', 'slider', 'type', 'poll', 'buzzer', 'list'));

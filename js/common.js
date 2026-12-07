@@ -49,6 +49,9 @@
     });
   }
 
+  // Opsommen: elk item kan alternatieven hebben, gescheiden door "/"
+  const listItems = q => (q.correct || []).map(it => String(it).split('/').map(x => x.trim()).filter(Boolean)).filter(a => a.length);
+
   function normQuestion(q) {
     const type = q.type || 'quiz';
     let correct = Array.isArray(q.correct) ? q.correct : (q.correct == null ? [] : [q.correct]);
@@ -66,7 +69,7 @@
     };
   }
 
-  const TYPE_LABELS = { quiz: 'Meerkeuze', truefalse: 'Waar / niet waar', slider: 'Getal raden', type: 'Antwoord typen', poll: 'Familie-poll (geen punten)', buzzer: 'Buzzer (hardop antwoorden)' };
+  const TYPE_LABELS = { quiz: 'Meerkeuze', truefalse: 'Waar / niet waar', slider: 'Getal raden', type: 'Antwoord typen', poll: 'Familie-poll (geen punten)', buzzer: 'Buzzer (hardop antwoorden)', list: 'Opsommen (zoveel mogelijk noemen)' };
 
   // Voorbeeldvragen: gebruikt zolang er nog geen eigen vragen in de database staan
   const DEMO = [
@@ -88,7 +91,7 @@
   }
 
   window.KQ = {
-    sb, cfg, SHAPES, shapeSvg, esc, norm, typeMatches, normQuestion, TYPE_LABELS, DEMO, uid,
+    sb, cfg, SHAPES, shapeSvg, esc, norm, typeMatches, normQuestion, listItems, TYPE_LABELS, DEMO, uid,
     $: (s, r = document) => r.querySelector(s),
     $$: (s, r = document) => Array.from(r.querySelectorAll(s))
   };

@@ -215,6 +215,24 @@ window.KQPacks = (() => {
     media_url: x.media_url, media_type: 'audio', video_start: 0, video_end: null
   }));
 
+  // ---------- Opsommen: zoveel mogelijk noemen ----------
+  const ls = (text, ...items) => ({ type: 'list', text, answers: [], correct: items, time_limit: 60 });
+  PACKS['Opsommen'] = [
+    ls('Noem de rendieren van de kerstman (Rudolf telt niet mee)', 'Dasher', 'Dancer / Danser', 'Prancer', 'Vixen', 'Comet / Komeet', 'Cupid / Cupido', 'Donder / Donner', 'Blitzen / Bliksem'),
+    ls('Noem de 12 provincies van Nederland', 'Groningen', 'Friesland / Fryslân', 'Drenthe', 'Overijssel', 'Flevoland', 'Gelderland', 'Utrecht', 'Noord-Holland', 'Zuid-Holland', 'Zeeland', 'Noord-Brabant / Brabant', 'Limburg'),
+    ls('Noem de planeten van ons zonnestelsel', 'Mercurius', 'Venus', 'Aarde', 'Mars', 'Jupiter', 'Saturnus', 'Uranus', 'Neptunus'),
+    ls('Noem de kleuren van de regenboog', 'Rood', 'Oranje', 'Geel', 'Groen', 'Blauw', 'Indigo', 'Violet / Paars'),
+    ls('Noem de landen die aan Duitsland grenzen', 'Nederland', 'België', 'Luxemburg', 'Frankrijk', 'Zwitserland', 'Oostenrijk', 'Tsjechië / Tsjechie', 'Polen', 'Denemarken'),
+    ls('Noem de bewoonde Waddeneilanden van Nederland', 'Texel', 'Vlieland', 'Terschelling', 'Ameland', 'Schiermonnikoog'),
+    ls('Noem de leden van The Beatles', 'John Lennon / Lennon / John', 'Paul McCartney / McCartney / Paul', 'George Harrison / Harrison / George', 'Ringo Starr / Ringo'),
+    ls('Noem de verschillende schaakstukken', 'Koning', 'Dame / Koningin', 'Toren', 'Loper', 'Paard', 'Pion'),
+    ls('Noem de kleuren van de Olympische ringen', 'Blauw', 'Geel', 'Zwart', 'Groen', 'Rood'),
+    ls('Noem de landen van het Verenigd Koninkrijk', 'Engeland', 'Schotland', 'Wales', 'Noord-Ierland'),
+    ls('Noem de vijf zintuigen', 'Zien / Zicht', 'Horen / Gehoor', 'Ruiken / Reuk', 'Proeven / Smaak', 'Voelen / Tast / Gevoel'),
+    ls('Noem de werelddelen', 'Europa', 'Azië / Azie', 'Afrika', 'Noord-Amerika', 'Zuid-Amerika', 'Oceanië / Australië / Oceanie / Australie', 'Antarctica / Zuidpool'),
+    ls('Noem de elf steden van de Elfstedentocht', 'Leeuwarden', 'Sneek', 'IJlst', 'Sloten', 'Stavoren', 'Hindeloopen', 'Workum', 'Bolsward', 'Harlingen', 'Franeker', 'Dokkum')
+  ];
+
   // ---------- Familie-polls: stemmen op elkaar, geen punten ----------
   const poll = text => ({ type: 'poll', text, answers: [], correct: [], effect: 'players', points: 'none', time_limit: 20 });
   PACKS['Familie-polls'] = [

@@ -557,3 +557,26 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; color: v
 @media (max-width: 1000px) { .famegrid { grid-template-columns: 1fr; } }
 .gamelist { list-style: none; margin: 0; padding: 0; }
 .gamelist li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.08); }
+
+/* ---------- Opsommen ---------- */
+.listgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15vw, 220px), 1fr)); gap: 1.2vh 1vw; width: min(1400px, 94vw); margin: 0 auto; }
+.ltile { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 7vh; padding: 8px 14px;
+  border-radius: 16px; background: rgba(13,29,21,.82); border: 2px solid rgba(255,255,255,.14); font-size: 1.25em; text-align: center; }
+.ltile span { color: var(--muted); font-weight: 700; }
+.ltile .lcnt { position: absolute; top: 6px; right: 10px; font-size: .7em; color: #1a1406; }
+.ltile.found { background: var(--gold); border-color: var(--gold); color: #1a1406; }
+.ltile.found span { color: #1a1406; }
+.ltile.flash { animation: pop .5s cubic-bezier(.2,1.6,.4,1); }
+.listgrid.reveal .ltile { flex-direction: column; animation: pop .5s both cubic-bezier(.2,1.6,.4,1); }
+.listgrid.reveal .ltile.miss { opacity: .55; }
+.listgrid.reveal .ltile b { font-weight: 700; }
+.lwho { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; min-height: 1.6em; }
+.lwho .av.sm { margin: 0; }
+.lrow { display: flex; gap: 8px; }
+.lrow input { flex: 1; min-width: 0; }
+.plistres { list-style: none; margin: 10px 0; padding: 0; width: 100%; text-align: left; }
+.plistres li { display: flex; justify-content: space-between; padding: 9px 14px; margin-bottom: 6px; border-radius: 12px; background: rgba(255,255,255,.07); }
+.plistres li.hit { background: rgba(47,168,102,.35); }
+.plistres li.miss { background: rgba(224,90,71,.25); text-decoration: line-through; }
+.plistres li.dup { opacity: .6; }
+.ptype.lrow { flex-direction: row; margin-top: 12px; }
