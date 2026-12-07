@@ -142,3 +142,7 @@ De geluiden in `music/geluiden/` komen van [Pixabay](https://pixabay.com/sound-e
 ## Muziek bij de tussenstand
 
 Elke tussenstand speelt een ander nummer uit `music/tussenstand/` (Pixabay Content License): TV Show Intro Music (TheoJT), Upbeat Rock, Funk Upbeat en Upbeat Electronic (JonasBlakewood), Extreme Sport Trap (VicateStudio), Start Kids Game Show (os_music), Christmas Rock (The_Mountain), Jingle Bells House (White_Records), A Crazy Christmas (Dominique_GARNIER), Upbeat Christmas Advertising (zec53).
+
+## Proefspel
+
+Klik in de lobby op **🤖 Proefspel met nep-spelers** (ook op de afstandsbediening). Er doen dan 7 nep-spelers mee die zelf antwoorden, buzzen, opsommen, geheime vragen invullen, sneeuwballen gooien en reageren. Zo kun je de hele quiz alleen doorlopen. Een proefspel komt niet in de hall of fame.

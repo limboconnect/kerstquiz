@@ -25,6 +25,7 @@
   }
   function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { } }
   const cur = () => S.questions[S.qi];
+  const isOn = id => online.has(id) || !!S.players[id]?.bot;
   const stt = p => p.stats || (p.stats = { correct: 0, answered: 0, maxStreak: 0, fastest: null, buzz: 0 });
   const isBuzz = () => S.phase === 'question' && cur()?.type === 'buzzer' && S.buzz;
   // resterende tijd in ms, ook als de klok stilstaat (pauze of buzzer-beurt)
@@ -145,7 +146,7 @@
       Sound.ping();
     }
     send('got', { id, qi });
-    const expected = players().filter(p => online.has(p.id));
+    const expected = players().filter(p => isOn(p.id));
     const need = expected.length ? expected : players();
     if (need.every(p => S.answers[p.id])) reveal();
   }
@@ -403,6 +404,7 @@
     sendState();
     Sound.question();
     startTick();
+    botsAnswer();
   }
 
   function startTick() {
@@ -422,6 +424,69 @@
       else if (sec > 5) lastTickSec = sec;
       if (rem <= 0) reveal();
     }, 200);
+  }
+
+  // ---------- Proefspel: nep-spelers die zelf meespelen ----------
+  const BOT_NAMES = ['Opa Bot', 'Oma Bot', 'Tante Bot', 'Oom Bot', 'Neef Bot', 'Nicht Bot', 'Buurman Bot'];
+  const BOT_SAID = ['Home Alone', 'Sokken', 'Een pony', 'Gourmetten', 'Last Christmas', 'Minder snoepen', 'Krantenwijk', 'Astronaut',
+    'Jongleren', 'Een krekel', 'André van Duin', 'Het afwassen', 'Elf', 'Breien', 'Brandweerman'];
+  let botT = [];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const bots = () => players().filter(p => p.bot);
+  function later(ms, fn) { botT.push(setTimeout(fn, ms)); }
+  function toggleBots() {
+    if (S.phase !== 'lobby') return;
+    if (bots().length) { bots().forEach(p => { delete S.players[p.id]; }); }
+    else {
+      BOT_NAMES.forEach((name, i) => {
+        const id = 'bot-' + i;
+        S.players[id] = { id, name: uniqueName(name, id), score: 0, streak: 0, last: 0, avatar: null, fresh: Date.now(), bot: true };
+        S.players[id].nick = pickNick(S.players[id].name, id);
+      });
+      Sound.join();
+      // geheime vragen invullen en wat sneeuwballen gooien
+      bots().forEach(p => {
+        prompts().forEach((pr, k) => later(rnd(800, 4000) + k * 700, () => onSaid({ id: p.id, prompt: pr, text: pick(BOT_SAID) })));
+        for (let k = 0; k < 2; k++) later(rnd(1500, 9000), () => { const t = pick(players().filter(o => o.id !== p.id)); if (t) onSnow({ id: p.id, to: t.id }); });
+      });
+    }
+    save(); render(); sendState();
+  }
+  function botsAnswer() {
+    const q = cur(), qi = S.qi, T = S.qDur;
+    const still = () => S.phase === 'question' && S.qi === qi;
+    bots().forEach(p => {
+      const at = rnd(1200, T * 0.7);
+      if (q.type === 'buzzer') { if (Math.random() < 0.6) later(rnd(1500, Math.min(9000, T * 0.6)), () => still() && onBuzz({ id: p.id, qi })); return; }
+      if (q.type === 'list') {
+        const items = listItems(q);
+        let t = rnd(1500, 4000);
+        for (let k = 0; k < Math.ceil(rnd(1, Math.min(6, items.length))); k++) {
+          const guess = Math.random() < 0.7 ? pick(items)[0] : pick(['Kerstman', 'Pietje', 'Weet ik niet']);
+          later(t, () => still() && onGuess({ id: p.id, qi, value: guess }));
+          t += rnd(1500, 5000);
+        }
+        later(Math.min(t + 1000, T * 0.9), () => still() && onListDone({ id: p.id, qi }));
+        return;
+      }
+      let value;
+      const good = Math.random() < 0.6;
+      if (q.type === 'quiz' || q.type === 'truefalse') value = good ? Number(q.correct[0]) : Math.floor(Math.random() * q.answers.length);
+      else if (q.type === 'slider') { const c = Number(q.correct[0]), span = Math.max(Number(q.margin) * 2, (q.slider_max - q.slider_min) * 0.15);
+        value = Math.min(q.slider_max, Math.max(q.slider_min, Math.round((c + rnd(-span, span)) / q.slider_step) * q.slider_step)); }
+      else if (q.type === 'type') value = good ? String(q.correct[0] || '') : 'Geen idee';
+      else if (q.type === 'poll' || q.type === 'whosaid') { const n = q.answers.length; value = Math.floor(Math.random() * n); if (q.pollIds?.[value] === p.id) value = (value + 1) % n; }
+      else return;
+      later(at, () => still() && onAnswer({ id: p.id, qi, value }));
+    });
+  }
+  function botsReact() {
+    if (!bots().length || reactOff) return;
+    bots().forEach(p => {
+      if (Math.random() < 0.5) later(rnd(300, 3000), () => onReact({ id: p.id, e: pick(['😂', '👏', '😱', '🔥', '🎄']) }));
+      if (S.phase === 'scoreboard' && Math.random() < 0.25) later(rnd(1500, 4000), () => onReact({ id: p.id, e: '🍅' }));
+    });
   }
 
   // ---------- Wie zei dat? ----------
@@ -627,7 +692,7 @@
     if (!S.answers[id]) { S.answers[id] = { value: 'klaar', t: Date.now() - S.qStart }; Sound.ping(); }
     send('got', { id, qi });
     save(); updateLive(); sendRemote();
-    const expected = players().filter(p => online.has(p.id));
+    const expected = players().filter(p => isOn(p.id));
     const need = expected.length ? expected : players();
     if (need.every(p => S.answers[p.id])) reveal();
   }
@@ -774,11 +839,11 @@
       const q = S.qi >= 0 && !['setup', 'lobby', 'podium', 'awards'].includes(S.phase) ? cur() : null;
       const name = id => S.players[id]?.name || '?';
       rch.send({ type: 'broadcast', event: 'rstate', payload: {
-        phase: resumeOffer ? 'setup' : S.phase, paused: !!S.paused, reactOff, fame: !!document.getElementById('fame'),
+        phase: resumeOffer ? 'setup' : S.phase, paused: !!S.paused, reactOff, bots: bots().length, fame: !!document.getElementById('fame'),
         award: S.phase === 'awards' ? { i: S.awardIdx + 1, n: S.awardOrder.length, name: S.players[S.awardOrder[S.awardIdx]]?.name || '', title: S.awards?.[S.awardOrder[S.awardIdx]]?.title || '' } : null, muted: Sound.isMuted(), musicOff: Sound.isMusicOff(),
         pin: S.pin, qi: S.qi, total: S.questions.length, quizName: S.quizName || '',
         quizzes: S.phase === 'setup' || resumeOffer ? quizList : null, quiz: tvQuiz,
-        players: players().map(p => ({ name: p.name, score: p.score || 0, online: online.has(p.id), answered: !!S.answers[p.id], said: saidCount(p.id) })), nPrompts: prompts().length,
+        players: players().map(p => ({ name: p.name, score: p.score || 0, online: isOn(p.id), answered: !!S.answers[p.id], said: saidCount(p.id) })), nPrompts: prompts().length,
         q: q ? { type: q.type, text: q.text, round: q.round || '', answer: answerText(q), image_url: q.image_url || null } : null,
         remaining: S.phase === 'question' ? remMs() : null, running: S.phase === 'question' && !S.paused && !(S.buzz && S.buzz.turn),
         buzz: isBuzz() ? { turn: S.buzz.turn ? name(S.buzz.turn) : null, queue: S.buzz.order.filter(x => x !== S.buzz.turn && !S.buzz.out.includes(x)).map(name), out: S.buzz.out.map(name) } : null,
@@ -794,7 +859,7 @@
       if (a === 'start') { resumeOffer = false; startGame(); } else render();
       return;
     }
-    const acts = { primary, skip, pause: togglePause, mute: toggleMute, music: toggleMusic, reactions: toggleReactions,
+    const acts = { primary, skip, pause: togglePause, mute: toggleMute, music: toggleMusic, reactions: toggleReactions, bots: toggleBots,
       ok: () => judge(true), wrong: () => judge(false), reveal: () => { if (S.phase === 'question') reveal(); },
       podium: () => { if (!['setup', 'lobby', 'podium', 'awards'].includes(S.phase)) { stopRunning(); S.paused = false; showPause(); podium(); } },
       end: () => { if (S.phase !== 'setup') newGame(); },
@@ -952,6 +1017,7 @@
     S.scoreIdx = (S.scoreIdx ?? -1) + 1;
     save();
     render();
+    setTimeout(botsReact, 1800);
     Sound.track(scoreTrack());
     sendState();
     ha('scoreboard', { leader: ranks()[0]?.name || '' });
@@ -1061,7 +1127,7 @@
     const el = $('#live');
     if (el) {
       const n = players().length;
-      const on = players().filter(p => online.has(p.id)).length;
+      const on = players().filter(p => isOn(p.id)).length;
       el.innerHTML = `<i class="dot ${connState === 'verbonden' ? 'ok' : 'bad'}"></i>${connState === 'verbonden' ? `${on}/${n} online` : esc(connState)} · PIN ${esc(S.pin || '')}${remoteOn ? ' · afstandsbediening' : ''}`;
     }
     const a = $('#answered');
@@ -1081,7 +1147,7 @@
     const sg = $('#stopgame');
     if (sg) sg.onclick = openStopMenu;
     if (f) f.onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
-    $$('[data-act]').forEach(b => b.onclick = () => ({ primary, reveal, podium, newGame, skip, fame: openFame, judgeOk: () => judge(true), judgeNo: () => judge(false) })[b.dataset.act]());
+    $$('[data-act]').forEach(b => b.onclick = () => ({ primary, reveal, podium, newGame, skip, fame: openFame, bots: toggleBots, judgeOk: () => judge(true), judgeNo: () => judge(false) })[b.dataset.act]());
     updateLive();
   }
 
@@ -1182,7 +1248,8 @@
       </section>
       <section class="chips">${list.length ? list.map((p, i) => `<button class="pcard ${Date.now() - (p.fresh || 0) < 2500 ? 'fresh' : ''}" style="--tilt:${((i * 37) % 9) - 4}deg" data-kick="${esc(p.id)}" title="Klik om te verwijderen">${av(p.id)}<span>${esc(p.name)}</span>${p.nick ? `<em class="nick">${esc(p.nick)}</em>` : ''}${prompts().length ? `<small class="saidbadge ${saidCount(p.id) >= prompts().length ? 'done' : ''}">✍️ ${saidCount(p.id)}/${prompts().length}</small>` : ''}</button>`).join('') : '<p class="muted">Wachten op spelers…</p>'}</section>
       <footer class="tvfoot"><span class="count">${list.length} ${list.length === 1 ? 'speler' : 'spelers'}</span>
-        <button class="btn big" data-act="primary" ${list.length ? '' : 'disabled'}>Start quiz</button></footer>
+        <span class="row"><button class="btn ghost" data-act="bots" title="7 nep-spelers die zelf meespelen, om alles te testen">${bots().length ? 'Nep-spelers weghalen' : '🤖 Proefspel met nep-spelers'}</button>
+        <button class="btn big" data-act="primary" ${list.length ? '' : 'disabled'}>Start quiz</button></span></footer>
     </main>`;
     $$('[data-kick]').forEach(b => b.onclick = () => kick(b.dataset.kick));
     updateSnowKing();
@@ -1515,7 +1582,7 @@
 
   // ---------- Hall of fame ----------
   async function saveGame() {
-    if (S.saved || S.demo || !players().length || !S.awards) return;
+    if (S.saved || S.demo || !players().length || !S.awards || bots().length) return;
     S.saved = true; save();
     const r = ranks(), w = r[0];
     const row = { quiz_name: S.quizName || '', winner: w?.name || '', winner_score: w?.score || 0,
@@ -1617,6 +1684,7 @@
   }
 
   function newGame() {
+    botT.forEach(clearTimeout); botT = [];
     stopRunning();
     clearInterval(tick); clearTimeout(introT);
     Sound.stopLoop();
@@ -1626,10 +1694,11 @@
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && $('#fame')) return closeFame();
-    if (e.target.matches('input, textarea, select, button, a, summary') || $('.modal') || $('#fame')) return;
+    if (e.target.matches('input, textarea, select') || $('.modal') || $('#fame')) return;
+    if (isBuzz() && S.buzz.turn && (e.key === 'g' || e.key === 'f')) return judge(e.key === 'g');
+    if (e.key === 'p') return togglePause();
+    if (e.target.matches('button, a, summary')) return;
     if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); primary(); }
-    if (isBuzz() && S.buzz.turn && (e.key === 'g' || e.key === 'f')) judge(e.key === 'g');
-    if (e.key === 'p') togglePause();
   });
 
   connectRemote();

@@ -65,7 +65,8 @@
       main = `<section class="card"><p class="muted small">PIN <b>${esc(s.pin || '')}</b>${s.quizName ? ' · ' + esc(s.quizName) : ''}</p>
         <h2>${s.players.length} ${s.players.length === 1 ? 'speler' : 'spelers'}</h2>
         <p class="rnames">${s.players.map(p => `<span class="${p.online ? '' : 'off'}">${esc(p.name)}${s.nPrompts ? ` · ✍️ ${p.said}/${s.nPrompts}` : ''}</span>`).join('') || '<span class="muted">Nog niemand…</span>'}</p>
-        <button class="btn big" data-c="primary" ${s.players.length ? '' : 'disabled'}>Start quiz</button></section>`;
+        <button class="btn big" data-c="primary" ${s.players.length ? '' : 'disabled'}>Start quiz</button>
+        <button class="btn ghost" data-c="bots">${s.bots ? 'Nep-spelers weghalen' : '🤖 Proefspel met nep-spelers'}</button></section>`;
     } else if (s.phase === 'podium') {
       main = `<section class="card"><h2>Eindstand</h2>${rankList(s.ranks)}
         <button class="btn big" data-c="primary">Oorkondes uitreiken</button>
