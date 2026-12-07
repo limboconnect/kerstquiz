@@ -44,7 +44,7 @@
   }
 
   const PH = { setup: 'Startscherm', lobby: 'Wachten op spelers', video: 'Fragment speelt', intro: 'Vraag komt eraan', question: 'Vraag loopt',
-    suspense: 'Spanning…', reveal: 'Antwoord', scoreboard: 'Tussenstand', podium: 'Eindstand', awards: 'Oorkondes' };
+    suspense: 'Spanning…', reveal: 'Antwoord', scoreboard: 'Tussenstand', podium: 'Eindstand', awards: 'Oorkondes', trailer: 'Trailer' };
 
   function render() {
     if (!key) {
@@ -81,6 +81,7 @@
       const answered = s.players.filter(p => p.answered).length;
       let ctl = '';
       if (s.phase === 'video') ctl = '<button class="btn big" data-c="primary">Naar de vraag</button>';
+      else if (s.phase === 'trailer') ctl = '<p class="muted">De trailer speelt.</p><button class="btn big" data-c="primary">Trailer overslaan</button>';
       else if (s.phase === 'question' && s.buzz) {
         ctl = s.buzz.turn ? `<div class="rturn"><span class="muted small">Aan de beurt</span><b>${esc(s.buzz.turn)}</b></div>
             <div class="rjudge"><button class="btn big good" data-c="ok">Goed</button><button class="btn big bad" data-c="wrong">Fout</button></div>`
@@ -92,7 +93,7 @@
       else if (s.phase === 'scoreboard') ctl = `${rankList(s.ranks)}<button class="btn big" data-c="primary">${s.qi >= s.total - 1 ? 'Naar de uitslag' : 'Volgende vraag'}</button>`;
       else ctl = `<p class="muted">${esc(PH[s.phase] || '')}</p>`;
       main = `<section class="card">
-        <p class="muted small">${q?.round ? esc(q.round) + ' · ' : ''}Vraag ${s.qi + 1} van ${s.total}${s.phase === 'question' ? ` · <b id="rtime"></b>s` : ''}</p>
+        <p class="muted small">${q?.round ? esc(q.round) + ' · ' : ''}${s.qi >= 0 ? `Vraag ${s.qi + 1} van ${s.total}` : 'Start'}${s.phase === 'question' ? ` · <b id="rtime"></b>s` : ''}</p>
         ${q ? `<p class="rq">${esc(q.text)}</p>${q.answer ? `<p class="ranswer"><span>Antwoord</span>${esc(q.answer)}</p>` : ''}` : ''}
         ${ctl}
         ${['video', 'intro', 'question', 'suspense', 'reveal', 'scoreboard'].includes(s.phase) ? `<button class="btn ghost sm" data-c="skip">${ICON.skip} Vraag overslaan</button>` : ''}

@@ -124,7 +124,7 @@
     document.body.className = 'phone';
     if (s.paused) return screen(`<h1 class="ptitle huge">Pauze</h1><p class="muted">De quizmaster heeft het spel even stilgezet.</p>`, 'pcenter');
     const views = { lobby: vLobby, intro: vIntro, question: vQuestion, reveal: vReveal, scoreboard: vScore, podium: vPodium,
-      video: vVideo, suspense: vSuspense, awards: vPodium };
+      video: vVideo, suspense: vSuspense, awards: vPodium, trailer: vTrailer };
     (views[s.phase] || vLobby)();
   }
 
@@ -222,6 +222,10 @@
     screen(`<p class="muted">Vraag ${st.qi + 1} van ${st.total}</p>
       <h1 class="ptitle">${st.q?.media_type === 'audio' ? 'Luister goed!' : 'Kijk naar de tv'}</h1>
       <p class="pq">${st.q?.media_type === 'audio' ? 'Er speelt een muziekfragment.' : 'Er speelt een filmpje. Let goed op!'}</p>`, 'pcenter');
+  }
+
+  function vTrailer() {
+    screen(`<h1 class="ptitle huge">🎬</h1><h1 class="ptitle">Kijk naar de tv!</h1><p class="muted">De quiz begint zo.</p>`, 'pcenter');
   }
 
   function vSuspense() {

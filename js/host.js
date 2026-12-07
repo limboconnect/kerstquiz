@@ -759,19 +759,21 @@
     else if (yt.player && yt.mode === 'play') { try { yt.player.playVideo(); } catch (e) { } }
   }
   function togglePause() {
-    if (!['lobby', 'video', 'intro', 'question', 'reveal', 'scoreboard'].includes(S.phase)) return;
+    if (!['lobby', 'video', 'intro', 'question', 'reveal', 'scoreboard', 'trailer'].includes(S.phase)) return;
     const frozen = S.buzz && S.buzz.turn;
     if (!S.paused) {
       S.paused = true;
       if (S.phase === 'question' && !frozen) { S.pauseRem = Math.max(0, S.qStart + S.qDur - Date.now()); clearInterval(tick); Sound.stopClock(); document.body.classList.remove('hurry'); }
       if (S.phase === 'intro') clearTimeout(introT);
       if (S.phase === 'video') pauseMedia();
+      if (S.phase === 'trailer' && trailerEl) trailerEl.pause();
       Sound.stopLoop();
     } else {
       S.paused = false;
       if (S.phase === 'question' && !frozen) { S.qStart = Date.now() - (S.qDur - (S.pauseRem || 0)); startTick(); Sound.question(); }
       if (S.phase === 'intro') { clearTimeout(introT); introT = setTimeout(beginAnswering, 1500); }
       if (S.phase === 'video') resumeMedia();
+      if (S.phase === 'trailer' && trailerEl) trailerEl.play().catch(() => {});
       if (S.phase === 'lobby') Sound.lobby();
       if (S.phase === 'scoreboard') Sound.track(scoreTrack());
     }
@@ -1041,7 +1043,8 @@
 
   function primary() {
     if (S.paused) return togglePause();
-    if (S.phase === 'lobby' && players().length) { Sound.hohoho(); nextQuestion(); }
+    if (S.phase === 'lobby' && players().length) { if (trailerOn()) startTrailer(); else { Sound.hohoho(); nextQuestion(); } }
+    else if (S.phase === 'trailer') trailerDone();
     else if (S.phase === 'question') reveal();
     else if (S.phase === 'video') videoDone();
     else if (S.phase === 'reveal') { if (cur().type === 'poll') nextQuestion(); else scoreboard(); }
@@ -1156,7 +1159,7 @@
     document.body.className = 'tv phase-' + ph;
     if (S.phase !== 'question') document.body.classList.remove('hurry');
     const r = { setup: renderSetup, lobby: renderLobby, intro: renderIntro, question: renderQuestion, video: renderVideo,
-      suspense: renderSuspense, reveal: renderReveal, scoreboard: renderScoreboard, podium: renderPodium, awards: renderAwards }[ph];
+      suspense: renderSuspense, reveal: renderReveal, scoreboard: renderScoreboard, podium: renderPodium, awards: renderAwards, trailer: renderTrailer }[ph];
     r();
     showPause();
     sendRemote();
@@ -1182,6 +1185,7 @@
         <p>${qInfo.demo ? `Nog geen eigen vragen gevonden. Je speelt met <b>${DEMO.length} voorbeeldvragen</b>.` : `<b>${qInfo.list.length} vragen</b> klaar.`}</p>
         ${qInfo.err ? `<p class="warn">Database niet bereikbaar: ${esc(qInfo.err)}. Heb je setup.sql al uitgevoerd?</p>` : ''}
         <p class="muted small">Muziek: ${musicInfo.length ? 'eigen uploads (' + musicInfo.join(', ') + ')' : 'standaard kerstmuziek'}</p>
+        <label class="chk"><input type="checkbox" id="trailerchk" ${trailerOn() ? 'checked' : ''}> Trailer afspelen als de quiz begint</label>
         <a class="link" href="admin.html">Vragen en muziek beheren</a> · <button class="link" id="famebtn">Hall of fame</button>
       </section>
       <section class="card remotecard">
@@ -1201,6 +1205,7 @@
     </main>`;
     $('#start').onclick = () => { resumeOffer = false; startGame(); };
     $('#famebtn').onclick = openFame;
+    $('#trailerchk').onchange = e => localStorage.setItem('kq_trailer', e.target.checked ? '1' : '0');
     const qs = $('#quizsel');
     if (qs) qs.onchange = async () => { tvQuiz = qs.value; localStorage.setItem('kq_tv_quiz', tvQuiz); render(); };
     sendRemote();
@@ -1215,6 +1220,7 @@
       $('#resume').onclick = () => {
         resumeOffer = false;
         S.paused = false;
+        if (S.phase === 'trailer') S.phase = 'lobby';
         if (S.phase === 'video' || S.phase === 'intro' || S.phase === 'question') { S.phase = 'question'; reveal(); }
         if (S.phase === 'suspense') S.phase = 'reveal';
         connect(); render(); if (S.phase === 'lobby') Sound.lobby();
@@ -1253,6 +1259,7 @@
     </main>`;
     $$('[data-kick]').forEach(b => b.onclick = () => kick(b.dataset.kick));
     updateSnowKing();
+    if (trailerOn() && !document.getElementById('trailerpre')) { const l = document.createElement('link'); l.id = 'trailerpre'; l.rel = 'preload'; l.as = 'video'; l.href = 'video/trailer.mp4'; document.head.appendChild(l); }
     bindCommon();
   }
 
@@ -1548,6 +1555,33 @@
     bindCommon();
   }
 
+  // ---------- Trailer bij de start ----------
+  const trailerOn = () => localStorage.getItem('kq_trailer') !== '0';
+  let trailerEl = null;
+  function startTrailer() {
+    S.phase = 'trailer';
+    save();
+    Sound.stopLoop();
+    render();
+    sendState();
+    ha('trailer');
+  }
+  function renderTrailer() {
+    app.innerHTML = `<main class="trailerscr"><video id="trailer" src="video/trailer.mp4" playsinline preload="auto"></video>
+      <button class="btn ghost trailerskip" data-act="primary">Overslaan ›</button>
+      <button class="btn big trailerplay" id="tplay" hidden>▶ Trailer starten</button></main>`;
+    bindCommon();
+    const el = trailerEl = $('#trailer');
+    el.onended = () => { if (trailerEl === el) trailerDone(); };
+    el.onerror = () => { if (trailerEl === el) trailerDone(); };
+    el.play().catch(() => { const b = $('#tplay'); if (b) { b.hidden = false; b.onclick = () => { b.hidden = true; el.play(); }; } });
+  }
+  function trailerDone() {
+    if (S.phase !== 'trailer') return;
+    if (trailerEl) { try { trailerEl.pause(); } catch (e) { } trailerEl = null; }
+    nextQuestion();
+  }
+
   // ---------- Oorkondes ----------
   const dateStr = () => new Date(S.playedAt || Date.now()).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
   function startAwards() {
@@ -1676,6 +1710,7 @@
     cancelAnimationFrame(pixRaf);
     Sound.stopClock();
     if (mediaEl) { try { mediaEl.pause(); } catch (e) { } mediaEl = null; }
+    if (trailerEl) { try { trailerEl.pause(); } catch (e) { } trailerEl = null; }
     if (yt.player) { try { yt.player.pauseVideo(); yt.player.mute(); } catch (e) { } }
     yt.mode = 'idle'; yt.id = null;
     hideDock();

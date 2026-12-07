@@ -661,3 +661,11 @@ blockquote.said.phone { font-size: 1.6em; margin: 10px 0 14px; max-width: none; 
 .saidme { background: rgba(232,184,74,.18); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; font-weight: 600; }
 .pcard .saidbadge { font-size: .62em; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.12); }
 .pcard .saidbadge.done { background: var(--green); color: #fff; }
+
+/* ---------- Trailer ---------- */
+body.phase-trailer { background: #000; }
+.trailerscr { position: fixed; inset: 0; background: #000; display: flex; align-items: center; justify-content: center; }
+.trailerscr video { width: 100%; height: 100%; object-fit: contain; }
+.trailerskip { position: absolute; right: 3vw; bottom: 3vh; opacity: .35; }
+.trailerskip:hover { opacity: 1; }
+.trailerplay { position: absolute; }
