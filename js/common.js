@@ -69,7 +69,7 @@
     };
   }
 
-  const TYPE_LABELS = { quiz: 'Meerkeuze', truefalse: 'Waar / niet waar', slider: 'Getal raden', type: 'Antwoord typen', poll: 'Familie-poll (geen punten)', buzzer: 'Buzzer (hardop antwoorden)', list: 'Opsommen (zoveel mogelijk noemen)' };
+  const TYPE_LABELS = { quiz: 'Meerkeuze', truefalse: 'Waar / niet waar', slider: 'Getal raden', type: 'Antwoord typen', poll: 'Familie-poll (geen punten)', buzzer: 'Buzzer (hardop antwoorden)', list: 'Opsommen (zoveel mogelijk noemen)', whosaid: 'Wie zei dat? (antwoorden van spelers)' };
 
   // Voorbeeldvragen: gebruikt zolang er nog geen eigen vragen in de database staan
   const DEMO = [

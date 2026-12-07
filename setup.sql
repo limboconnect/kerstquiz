@@ -117,3 +117,6 @@ create policy "spellen wissen" on public.games for delete to authenticated using
 -- Opsommen-vragen
 alter table public.questions drop constraint if exists questions_type_check;
 alter table public.questions add constraint questions_type_check check (type in ('quiz', 'truefalse', 'slider', 'type', 'poll', 'buzzer', 'list'));
+
+-- Vraagsoorten worden door de app zelf gecontroleerd (zo is er geen SQL meer nodig bij nieuwe soorten)
+alter table public.questions drop constraint if exists questions_type_check;

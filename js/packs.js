@@ -233,6 +233,23 @@ window.KQPacks = (() => {
     ls('Noem de elf steden van de Elfstedentocht', 'Leeuwarden', 'Sneek', 'IJlst', 'Sloten', 'Stavoren', 'Hindeloopen', 'Workum', 'Bolsward', 'Harlingen', 'Franeker', 'Dokkum')
   ];
 
+  // ---------- Wie zei dat? (spelers beantwoorden deze vragen stiekem in de lobby) ----------
+  const ws = text => ({ type: 'whosaid', text, answers: [], correct: [], time_limit: 20 });
+  PACKS['Wie zei dat?'] = [
+    ws('Wat is je lievelingskerstfilm?'),
+    ws('Wat is het slechtste cadeau dat je ooit kreeg?'),
+    ws('Wat wil je dit jaar écht voor kerst?'),
+    ws('Wat is je favoriete kerstgerecht?'),
+    ws('Welk kerstliedje kun je niet meer horen?'),
+    ws('Wat is je goede voornemen voor volgend jaar?'),
+    ws('Wat was je eerste baantje?'),
+    ws('Wat wilde je als kind later worden?'),
+    ws('Wat is je verborgen talent?'),
+    ws('Wat is het gekste dat je ooit hebt gegeten?'),
+    ws('Met welke bekende Nederlander zou je kerst willen vieren?'),
+    ws('Wat is je grootste ergernis tijdens de feestdagen?')
+  ];
+
   // ---------- Familie-polls: stemmen op elkaar, geen punten ----------
   const poll = text => ({ type: 'poll', text, answers: [], correct: [], effect: 'players', points: 'none', time_limit: 20 });
   PACKS['Familie-polls'] = [

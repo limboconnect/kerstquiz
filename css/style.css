@@ -648,3 +648,16 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; color: v
 .lltracks { flex-basis: 100%; list-style: none; margin: 4px 0 0; padding: 0; }
 .lltracks li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px dashed rgba(255,255,255,.08); }
 .lltracks li span { flex: 1 1 180px; font-size: .9em; word-break: break-all; }
+
+/* ---------- Wie zei dat? ---------- */
+blockquote.said { margin: 1vh auto 2vh; max-width: 80vw; text-align: center; font-family: var(--serif); font-weight: 800; font-size: clamp(34px, 4.4vw, 80px);
+  color: var(--gold); line-height: 1.15; text-shadow: 0 4px 24px rgba(0,0,0,.6); animation: pop .6s cubic-bezier(.2,1.6,.4,1); }
+blockquote.said.sm { font-size: clamp(26px, 3vw, 52px); margin: 0 auto 1vh; }
+blockquote.said.phone { font-size: 1.6em; margin: 10px 0 14px; max-width: none; }
+.saidbox { width: 100%; margin: 0 0 16px; padding: 16px; border-radius: 18px; background: rgba(232,184,74,.12); border: 2px solid rgba(232,184,74,.5); text-align: left; }
+.saidbox .pq { margin: 4px 0 10px; }
+.saidbox p { margin: 0; }
+.saidbox .ptype { margin: 0 0 8px; }
+.saidme { background: rgba(232,184,74,.18); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; font-weight: 600; }
+.pcard .saidbadge { font-size: .62em; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.12); }
+.pcard .saidbadge.done { background: var(--green); color: #fff; }

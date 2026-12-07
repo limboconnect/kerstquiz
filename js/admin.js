@@ -219,6 +219,9 @@
         ${own ? ans.map((a, i) => `<div class="ansrow"><span class="shape" style="background:${SHAPES[i].color}">${shapeSvg(i, 22)}</span>
           <input name="a${i}" maxlength="60" value="${esc(a)}" placeholder="Keuze ${i + 1}${i > 1 ? ' (optioneel)' : ''}" aria-label="Keuze ${i + 1}"></div>`).join('') : ''}
         <p class="muted small">Geen goed of fout en geen punten: de uitslag verschijnt als grafiek.</p></fieldset>`;
+    } else if (q.type === 'whosaid') {
+      specific = `<fieldset><legend>Hoe werkt dit?</legend>
+        <p class="muted small">De vraag hierboven (bijv. "Wat is je lievelingskerstfilm?") krijgt iedereen in de lobby stiekem op de telefoon. Tijdens de quiz verschijnt één antwoord op de tv en raden de anderen van wie het is. Wie het antwoord gaf, krijgt 100 punten per speler die zich laat foppen. Zet dezelfde vraag meerdere keren in de quiz voor meer rondes met andere antwoorden.</p></fieldset>`;
     } else if (q.type === 'list') {
       specific = `<fieldset><legend>Goede antwoorden (één per regel)</legend>
         <textarea name="listacc" rows="8" placeholder="Rudolf / Rudolph&#10;Dasher&#10;Dancer / Danser">${esc((q.correct || []).join('\n'))}</textarea>
@@ -292,6 +295,7 @@
       if (t === 'type') { editing.correct = []; }
       if (t === 'buzzer') { editing.answers = []; editing.correct = []; editing.time_limit = 30; }
       if (t === 'list') { editing.answers = []; editing.correct = []; editing.time_limit = 60; }
+      if (t === 'whosaid') { editing.answers = []; editing.correct = []; editing.time_limit = 20; }
       if (t === 'poll') { editing.answers = []; editing.correct = []; editing.effect = 'players'; editing.points = 'none'; }
       renderForm();
     };
@@ -330,6 +334,8 @@
       q.answers = kept.map(x => x.a);
       q.correct = kept.map((x, i) => x.c ? i : -1).filter(i => i >= 0);
       q._raw = raw;
+    } else if (q.type === 'whosaid') {
+      q.answers = []; q.correct = [];
     } else if (q.type === 'list') {
       q.answers = []; q.correct = f.listacc.value.split('\n').map(x => x.trim()).filter(Boolean);
     } else if (q.type === 'buzzer') {

@@ -74,6 +74,7 @@
       .on('broadcast', { event: 'got' }, ({ payload }) => {
         if (payload.id === pid) { gotQi = payload.qi; clearTimeout(resendT); }
       })
+      .on('broadcast', { event: 'saidok' }, ({ payload }) => { if (payload?.id === pid) { saidOk[payload.prompt] = true; } })
       .on('broadcast', { event: 'hit' }, ({ payload }) => { if (payload?.to === pid) gotHit(payload.from); })
       .on('broadcast', { event: 'listres' }, ({ payload }) => onListRes(payload))
       .on('broadcast', { event: 'kicked' }, ({ payload }) => {
@@ -116,7 +117,7 @@
     if (editing) return;
     const s = st;
     const b = s.phase === 'question' && s.buzz;
-    const key = [s.phase, s.qi, answeredQi === s.qi, !!s.paused, s.reactions !== false, s.phase === 'lobby' ? (s.players || []).map(p => p.id + p.nick).join() : '', b ? [b.turn === pid, b.order.indexOf(pid), b.out.includes(pid), !!b.turn].join(',') : ''].join('|');
+    const key = [s.phase, s.qi, answeredQi === s.qi, !!s.paused, s.reactions !== false, s.phase === 'lobby' ? (s.players || []).map(p => p.id + p.nick).join() + (s.prompts || []).join() : '', b ? [b.turn === pid, b.order.indexOf(pid), b.out.includes(pid), !!b.turn].join(',') : ''].join('|');
     if (key === lastKey) { const el = $('#pscore'); if (el) el.textContent = me()?.score ?? 0; return; }
     lastKey = key;
     clearInterval(clock);
@@ -150,6 +151,11 @@
   }
 
   let lastSnow = 0;
+  // Wie zei dat? Geheime antwoorden (lokaal bewaard per PIN)
+  const saidOk = {};
+  const saidKey = () => 'kq_said_' + pin;
+  const mySaid = () => { try { return JSON.parse(localStorage.getItem(saidKey())) || {}; } catch (e) { return {}; } };
+  function saveSaid(prompt, text) { const m = mySaid(); m[prompt] = text; try { localStorage.setItem(saidKey(), JSON.stringify(m)); } catch (e) { } }
   function gotHit(from) {
     navigator.vibrate?.([60, 30, 60]);
     const d = document.createElement('div');
@@ -161,13 +167,38 @@
   function vLobby() {
     const others = (st.players || []).filter(p => p.id !== pid);
     const nick = me()?.nick;
-    screen(`${myAvatar ? `<img class="bigav" src="${myAvatar}" alt="Jouw avatar">` : ''}
+    const ps = st.prompts || [], ms = mySaid();
+    const todo = ps.filter(p => !ms[p]);
+    const keep = $('#si')?.value || '', hadFocus = document.activeElement?.id === 'si';
+    const saidHtml = !ps.length ? '' : todo.length
+      ? `<section class="saidbox"><p class="muted small">Geheime vraag ${ps.length - todo.length + 1} van ${ps.length}</p><p class="pq">${esc(todo[0])}</p>
+        <form id="sf" class="ptype lrow" autocomplete="off"><input id="si" maxlength="60" placeholder="Jouw antwoord" aria-label="Jouw antwoord"><button class="btn" type="submit">OK</button></form>
+        <p class="muted small">Je antwoord komt later in de quiz voorbij. Niet verklappen!</p></section>`
+      : `<p class="small">✍️ Je geheime antwoorden zijn binnen. Mondje dicht!</p>`;
+    screen(`${saidHtml}${myAvatar ? `<img class="bigav" src="${myAvatar}" alt="Jouw avatar">` : ''}
       <h1 class="ptitle">Je doet mee!</h1>
       ${nick ? `<p>Jouw bijnaam: <b class="gold">${esc(nick)}</b></p>` : ''}
       <p class="muted">Wacht tot de quizmaster begint.</p>
       ${others.length ? `<section class="snowbox"><p><b>Sneeuwballengevecht!</b> Tik op een naam om te gooien.</p>
         <div class="snowbtns">${others.map(p => `<button data-snow="${esc(p.id)}">❄️ ${esc(p.name)}</button>`).join('')}</div></section>` : ''}
       <button class="btn ghost" id="chav">Avatar wijzigen</button>`, 'pcenter');
+    const si = $('#si');
+    if (si) {
+      si.value = keep; if (hadFocus) si.focus();
+      $('#sf').onsubmit = e => {
+        e.preventDefault();
+        const v = si.value.trim().slice(0, 60);
+        if (!v) return;
+        const prompt = todo[0];
+        saveSaid(prompt, v);
+        send('said', { id: pid, prompt, text: v });
+        setTimeout(() => { if (!saidOk[prompt] && st?.phase === 'lobby') send('said', { id: pid, prompt, text: v }); }, 1500);
+        navigator.vibrate?.(30);
+        lastKey = ''; render();
+      };
+    }
+    // na herladen: al gegeven antwoorden opnieuw sturen
+    ps.forEach(p => { if (ms[p] && !saidOk[p]) { saidOk[p] = 'sent'; send('said', { id: pid, prompt: p, text: ms[p] }); } });
     $$('[data-snow]').forEach(b => b.onclick = () => {
       if (Date.now() - lastSnow < 300) return;
       lastSnow = Date.now();
@@ -285,6 +316,17 @@
     const q = st.q;
     if (q.type === 'buzzer') return vBuzz();
     if (q.type === 'list') return vList();
+    if (q.type === 'whosaid') {
+      if (answeredQi === st.qi) { screen(`<h1 class="ptitle">Gekozen!</h1><p class="muted">Benieuwd of je gelijk hebt…</p>`, 'pcenter'); return; }
+      const mine = mySaid()[String(q.text).trim()] === q.said;
+      screen(`<div class="pqhead"><span class="muted">Vraag ${st.qi + 1}/${st.total}</span><span class="ptimer" id="pt">${remainingSec()}</span></div>
+        <p class="pq small">${esc(q.text)}</p><blockquote class="said phone">„${esc(q.said || '')}”</blockquote>
+        ${mine ? '<p class="saidme">🤫 Dit is jouw antwoord! Kies iemand anders en zet de rest op het verkeerde been.</p>' : ''}
+        <div class="pollbtns">${q.answers.map((a, i) => `<button class="pbtn plist" data-a="${i}">${esc(a)}</button>`).join('')}</div>`, 'pq-screen');
+      $$('[data-a]').forEach(b => b.onclick = () => answer(Number(b.dataset.a)));
+      clock = setInterval(() => { const sec = remainingSec(), el = $('#pt'); if (el) el.textContent = sec; if (sec <= 0) { clearInterval(clock); $$('.pmain button').forEach(x => x.disabled = true); if (el) el.textContent = 'Tijd!'; } }, 250);
+      return;
+    }
     if (answeredQi === st.qi) {
       if (q.type === 'poll') { screen(`<h1 class="ptitle">Gestemd!</h1><p class="muted">Benieuwd wat de rest vindt…</p>`, 'pcenter'); return; }
       screen(`<h1 class="ptitle">Antwoord verstuurd!</h1><p class="muted">Spannend… even wachten op de rest.</p>`, 'pcenter');
@@ -360,6 +402,7 @@
     }
     let cls, title, sub;
     if (st.q?.type === 'buzzer' && !r?.correct && !r?.wrong) { cls = 'late'; title = r?.buzzed ? 'Net niet' : 'Gemist'; sub = r?.buzzed ? 'Iemand was je voor' : 'Geen punten deze ronde'; }
+    else if (r?.author) { cls = 'good'; title = 'Jij was het!'; sub = r.fooled ? `${r.fooled} ${r.fooled === 1 ? 'iemand' : 'mensen'} beetgenomen · +${r.points} punten` : 'Niemand liet zich foppen'; }
     else if (st.q?.type === 'list') { const f = (r?.found || []).length; cls = r?.correct ? 'good' : f ? 'bad' : 'late'; title = r?.correct ? 'Goed bezig!' : f ? 'Niet slecht' : 'Helaas!'; sub = `${f} van ${st.q.count} genoemd${r?.points ? ` · +${r.points + (r.bonus || 0)} punten` : ''}`; }
     else if (st.q?.type === 'buzzer' && r?.wrong) { cls = 'bad'; title = 'Helaas!'; sub = 'Dat was niet goed'; }
     else if (!r || !r.answered) { cls = 'late'; title = 'Te laat!'; sub = 'Geen antwoord gegeven'; }
