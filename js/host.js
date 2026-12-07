@@ -53,6 +53,7 @@
     ch.on('broadcast', { event: 'join' }, ({ payload }) => onJoin(payload))
       .on('broadcast', { event: 'answer' }, ({ payload }) => onAnswer(payload))
       .on('broadcast', { event: 'buzz' }, ({ payload }) => onBuzz(payload))
+      .on('broadcast', { event: 'snow' }, ({ payload }) => onSnow(payload))
       .on('broadcast', { event: 'react' }, ({ payload }) => onReact(payload))
       .on('broadcast', { event: 'guess' }, ({ payload }) => onGuess(payload))
       .on('broadcast', { event: 'listdone' }, ({ payload }) => onListDone(payload))
@@ -81,7 +82,7 @@
   }
   function sendState() {
     const st = { phase: S.phase, pin: S.pin, qi: S.qi, total: S.questions.length, paused: !!S.paused, reactions: !reactOff,
-      players: players().map(p => ({ id: p.id, name: p.name, score: p.score })) };
+      players: players().map(p => ({ id: p.id, name: p.name, score: p.score, nick: p.nick || '' })) };
     if (S.phase === 'video' || S.phase === 'suspense') { st.q = publicQ(cur()); }
     if (S.phase === 'intro' || S.phase === 'question') {
       st.q = publicQ(cur());
@@ -109,7 +110,8 @@
       if (okAv && S.players[id].avatar !== avatar) { S.players[id].avatar = avatar; S.players[id].fresh = Date.now(); Sound.join(); }
     } else {
       S.players[id] = { id, name: uniqueName(name, id), score: 0, streak: 0, last: 0, avatar: okAv ? avatar : null, fresh: Date.now() };
-      Sound.join();
+      S.players[id].nick = pickNick(S.players[id].name, id);
+      if (S.phase === 'lobby') entrance(id); else Sound.join();
     }
     save();
     if (S.phase === 'lobby') render(); else updateLive();
@@ -416,6 +418,83 @@
       else if (sec > 5) lastTickSec = sec;
       if (rem <= 0) reveal();
     }, 200);
+  }
+
+  // ---------- Lobby: binnenkomst-show ----------
+  const NICKS = ['de Rendierfluisteraar', 'de Kerstbalkampioen', 'het Pepernotenbrein', 'de Sneeuwvlokslimmerik', 'de Glühweingoeroe',
+    'de Kalkoentemmer', 'de Piek van de Boom', 'de Arrenslee-coureur', 'de Kerstkransknaller', 'de Elfenbaas', 'de Cadeautjesgoochelaar',
+    'de Mistletoe-meester', 'de Slingerkoning', 'de Oliebollenprofessor', 'de Chocolademelk-expert', 'de Quizmachine',
+    'het Wandelende Woordenboek', 'de Weetjeswolf', 'de Sneeuwpopsensei', 'de Kerstsokspecialist'];
+  function pickNick(name, id) {
+    const taken = new Set(players().filter(p => p.id !== id).map(p => p.nick));
+    let h = 0; for (const c of name.toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    for (let k = 0; k < NICKS.length; k++) { const n = NICKS[(h + k) % NICKS.length]; if (!taken.has(n)) return n; }
+    return NICKS[h % NICKS.length];
+  }
+  const entranceQ = [];
+  let entranceBusy = false;
+  function entrance(id) { entranceQ.push(id); if (!entranceBusy) nextEntrance(); }
+  function nextEntrance() {
+    const id = entranceQ.shift();
+    const p = id && S.players[id];
+    if (!p || S.phase !== 'lobby') { entranceBusy = false; entranceQ.length = 0; return; }
+    entranceBusy = true;
+    const d = document.createElement('div');
+    d.className = 'entrance';
+    d.innerHTML = `<div class="spot"></div><div class="ent">${av(id, 'big')}<b>${esc(p.name)}</b><span>${esc(p.nick || '')}</span></div>`;
+    document.body.appendChild(d);
+    Sound.drumroll(1.1, true);
+    setTimeout(() => { d.classList.add('show'); Sound.reveal(); }, 1150);
+    setTimeout(() => { d.classList.add('out'); }, 3300);
+    setTimeout(() => { d.remove(); nextEntrance(); }, 3800);
+  }
+
+  // ---------- Lobby: sneeuwballen gooien ----------
+  const snowLog = {};
+  function onSnow({ id, to } = {}) {
+    if (S.phase !== 'lobby' || !S.players[id] || !S.players[to] || id === to || S.paused) return;
+    const now = Date.now();
+    const mine = (snowLog[id] || []).filter(t => now - t < 1000);
+    if (mine.length >= 3) return;
+    mine.push(now); snowLog[id] = mine;
+    S.snow = S.snow || {};
+    S.snow[id] = (S.snow[id] || 0) + 1;
+    send('hit', { to, from: S.players[id].name });
+    const target = document.querySelector(`.pcard[data-kick="${CSS.escape(to)}"]`);
+    if (target) {
+      const r = target.getBoundingClientRect();
+      const b = document.createElement('div');
+      b.className = 'snowball';
+      const sx = innerWidth * (0.1 + Math.random() * 0.8), sy = innerHeight + 30;
+      b.style.left = sx + 'px'; b.style.top = sy + 'px';
+      document.body.appendChild(b);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        b.style.transform = `translate(${r.left + r.width / 2 - sx + (Math.random() - 0.5) * r.width * 0.4}px, ${r.top + r.height * 0.35 - sy}px)`;
+      }));
+      setTimeout(() => {
+        b.remove();
+        Sound.pop();
+        const s = document.createElement('span');
+        s.className = 'snowsplat';
+        s.style.left = (30 + Math.random() * 40) + '%'; s.style.top = (15 + Math.random() * 35) + '%';
+        target.appendChild(s);
+        target.classList.remove('hit'); void target.offsetWidth; target.classList.add('hit');
+        setTimeout(() => s.remove(), 2500);
+      }, 600);
+    }
+    updateSnowKing();
+    save();
+  }
+  function updateSnowKing() {
+    const sn = S.snow || {};
+    const top = Object.entries(sn).sort((a, b) => b[1] - a[1])[0];
+    $$('.pcard').forEach(c => {
+      const id = c.dataset.kick, b = c.querySelector('.snowking');
+      if (top && top[0] === id) {
+        if (b) b.querySelector('i').textContent = top[1];
+        else c.insertAdjacentHTML('beforeend', `<small class="snowking">❄️ Sneeuwbalkoning <i>${top[1]}</i></small>`);
+      } else if (b) b.remove();
+    });
   }
 
   // ---------- Emoji-reacties (alleen op rustige momenten) ----------
@@ -1052,11 +1131,12 @@
           ${S.demo ? '<p class="muted small">Voorbeeldvragen actief</p>' : ''}
         </div>
       </section>
-      <section class="chips">${list.length ? list.map((p, i) => `<button class="pcard ${Date.now() - (p.fresh || 0) < 2500 ? 'fresh' : ''}" style="--tilt:${((i * 37) % 9) - 4}deg" data-kick="${esc(p.id)}" title="Klik om te verwijderen">${av(p.id)}<span>${esc(p.name)}</span></button>`).join('') : '<p class="muted">Wachten op spelers…</p>'}</section>
+      <section class="chips">${list.length ? list.map((p, i) => `<button class="pcard ${Date.now() - (p.fresh || 0) < 2500 ? 'fresh' : ''}" style="--tilt:${((i * 37) % 9) - 4}deg" data-kick="${esc(p.id)}" title="Klik om te verwijderen">${av(p.id)}<span>${esc(p.name)}</span>${p.nick ? `<em class="nick">${esc(p.nick)}</em>` : ''}</button>`).join('') : '<p class="muted">Wachten op spelers…</p>'}</section>
       <footer class="tvfoot"><span class="count">${list.length} ${list.length === 1 ? 'speler' : 'spelers'}</span>
         <button class="btn big" data-act="primary" ${list.length ? '' : 'disabled'}>Start quiz</button></footer>
     </main>`;
     $$('[data-kick]').forEach(b => b.onclick = () => kick(b.dataset.kick));
+    updateSnowKing();
     bindCommon();
   }
 

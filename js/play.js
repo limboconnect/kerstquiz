@@ -74,6 +74,7 @@
       .on('broadcast', { event: 'got' }, ({ payload }) => {
         if (payload.id === pid) { gotQi = payload.qi; clearTimeout(resendT); }
       })
+      .on('broadcast', { event: 'hit' }, ({ payload }) => { if (payload?.to === pid) gotHit(payload.from); })
       .on('broadcast', { event: 'listres' }, ({ payload }) => onListRes(payload))
       .on('broadcast', { event: 'kicked' }, ({ payload }) => {
         if (payload.id === pid) { kicked = true; sb.removeChannel(ch); ch = null; renderJoin('Je bent uit het spel gehaald door de quizmaster.'); }
@@ -115,7 +116,7 @@
     if (editing) return;
     const s = st;
     const b = s.phase === 'question' && s.buzz;
-    const key = [s.phase, s.qi, answeredQi === s.qi, !!s.paused, s.reactions !== false, b ? [b.turn === pid, b.order.indexOf(pid), b.out.includes(pid), !!b.turn].join(',') : ''].join('|');
+    const key = [s.phase, s.qi, answeredQi === s.qi, !!s.paused, s.reactions !== false, s.phase === 'lobby' ? (s.players || []).map(p => p.id + p.nick).join() : '', b ? [b.turn === pid, b.order.indexOf(pid), b.out.includes(pid), !!b.turn].join(',') : ''].join('|');
     if (key === lastKey) { const el = $('#pscore'); if (el) el.textContent = me()?.score ?? 0; return; }
     lastKey = key;
     clearInterval(clock);
@@ -148,12 +149,32 @@
     });
   }
 
+  let lastSnow = 0;
+  function gotHit(from) {
+    navigator.vibrate?.([60, 30, 60]);
+    const d = document.createElement('div');
+    d.className = 'phit';
+    d.innerHTML = `<span>❄️</span><b>Geraakt door ${esc(from || '?')}!</b>`;
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 1600);
+  }
   function vLobby() {
+    const others = (st.players || []).filter(p => p.id !== pid);
+    const nick = me()?.nick;
     screen(`${myAvatar ? `<img class="bigav" src="${myAvatar}" alt="Jouw avatar">` : ''}
       <h1 class="ptitle">Je doet mee!</h1>
-      <p>Zie je jezelf op de tv?</p>
+      ${nick ? `<p>Jouw bijnaam: <b class="gold">${esc(nick)}</b></p>` : ''}
       <p class="muted">Wacht tot de quizmaster begint.</p>
+      ${others.length ? `<section class="snowbox"><p><b>Sneeuwballengevecht!</b> Tik op een naam om te gooien.</p>
+        <div class="snowbtns">${others.map(p => `<button data-snow="${esc(p.id)}">❄️ ${esc(p.name)}</button>`).join('')}</div></section>` : ''}
       <button class="btn ghost" id="chav">Avatar wijzigen</button>`, 'pcenter');
+    $$('[data-snow]').forEach(b => b.onclick = () => {
+      if (Date.now() - lastSnow < 300) return;
+      lastSnow = Date.now();
+      send('snow', { id: pid, to: b.dataset.snow });
+      navigator.vibrate?.(20);
+      b.classList.remove('tap'); void b.offsetWidth; b.classList.add('tap');
+    });
     $('#chav').onclick = () => openAvatar(() => {
       send('join', { id: pid, name: myName, avatar: myAvatar });
       lastKey = ''; render();
