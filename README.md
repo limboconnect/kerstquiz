@@ -123,3 +123,7 @@ Alle bestanden komen van [Pixabay](https://pixabay.com) en vallen onder de Pixab
 ## Kunstwerken
 
 Het pakket **Kunstwerken** gebruikt foto's van schilderijen waarvan het auteursrecht is verlopen (publiek domein). De afbeeldingen komen van Wikimedia Commons (upload.wikimedia.org).
+
+## Raad het geluid
+
+De geluiden in `music/geluiden/` komen van [Pixabay](https://pixabay.com/sound-effects/) (Pixabay Content License) en zijn ingekort tot maximaal 8 seconden.

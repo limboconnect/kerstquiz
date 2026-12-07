@@ -150,6 +150,25 @@ window.KQPacks = (() => {
     { ...q('Wie zei dit in Berlijn?', 'John F. Kennedy', 'Ronald Reagan', 'Richard Nixon', 'Willy Brandt'), ...yt('2Ha9GJwlus8', 0, 20) }
   ];
 
+  // ---------- Raad het geluid: korte geluiden (Pixabay), zie README ----------
+  const snd = (file, good, ...wrong) => ({ ...q('Wat hoor je?', good, ...wrong), media_url: 'music/geluiden/' + file + '.mp3', media_type: 'audio', video_start: 0, video_end: null, time_limit: 15 });
+  PACKS['Raad het geluid'] = [
+    snd('haan', 'Een haan', 'Een kalkoen', 'Een eend', 'Een gans'),
+    snd('deurbel', 'Een deurbel', 'Een telefoon', 'Een wekker', 'Een magnetron'),
+    snd('kurk', 'Een champagnekurk', 'Een ballon die knapt', 'Een klappertjespistool', 'Een vingerknip'),
+    snd('magnetron', 'Een magnetron', 'Een wasmachine', 'Een vaatwasser', 'Een waterkoker'),
+    snd('kerkklok', 'Kerkklokken', 'Arrenbellen', 'Een windgong', 'Een gong'),
+    snd('trein', 'Een stoomtrein', 'Een scheepshoorn', 'Een fabrieksfluit', 'Een fluitketel'),
+    snd('kat', 'Een spinnende kat', 'Iemand die snurkt', 'Een brommende koelkast', 'Een grommende hond'),
+    snd('typemachine', 'Een typemachine', 'Een toetsenbord', 'Een naaimachine', 'Een klokkenmaker'),
+    snd('sneeuw', 'Voetstappen in de sneeuw', 'Iemand die chips eet', 'Lopen op grind', 'Brood snijden'),
+    snd('haard', 'Een knetterend haardvuur', 'Regen op het dak', 'Bakkend spek', 'Plastic dat verfrommeld wordt'),
+    snd('stofzuiger', 'Een stofzuiger', 'Een föhn', 'Een bladblazer', 'Een vliegtuig'),
+    snd('koekoek', 'Een koekoeksklok', 'Een uil', 'Een duif', 'Een speelgoedfluitje'),
+    snd('tandarts', 'Een tandartsboor', 'Een boormachine', 'Een elektrische tandenborstel', 'Een scheerapparaat'),
+    snd('mixer', 'Een blender', 'Een koffiemolen', 'Een boormachine', 'Een grasmaaier')
+  ];
+
   // ---------- Familie-polls: stemmen op elkaar, geen punten ----------
   const poll = text => ({ type: 'poll', text, answers: [], correct: [], effect: 'players', points: 'none', time_limit: 20 });
   PACKS['Familie-polls'] = [
