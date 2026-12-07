@@ -1574,6 +1574,7 @@
     const el = trailerEl = $('#trailer');
     el.onended = () => { if (trailerEl === el) trailerDone(); };
     el.onerror = () => { if (trailerEl === el) trailerDone(); };
+    el.addEventListener('playing', () => { const b = $('#tplay'); if (b) b.hidden = true; });
     el.play().catch(() => { const b = $('#tplay'); if (b) { b.hidden = false; b.onclick = () => { b.hidden = true; el.play(); }; } });
   }
   function trailerDone() {

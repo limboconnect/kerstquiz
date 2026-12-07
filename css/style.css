@@ -669,3 +669,4 @@ body.phase-trailer { background: #000; }
 .trailerskip { position: absolute; right: 3vw; bottom: 3vh; opacity: .35; }
 .trailerskip:hover { opacity: 1; }
 .trailerplay { position: absolute; }
+.trailerplay[hidden] { display: none; }
