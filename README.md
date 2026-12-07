@@ -133,3 +133,8 @@ De geluiden in `music/geluiden/` komen van [Pixabay](https://pixabay.com/sound-e
 - **Meerdere quizzen**: voer eerst het laatste stuk van `setup.sql` uit (tabel `quizzes`). Je bestaande vragen komen dan in "Kerstquiz 2026". In het beheer kies je bovenaan welke quiz je bewerkt; op de tv kies je bij de start welke quiz je speelt.
 - **Buzzer-vraag**: wie het eerst drukt, zegt het antwoord hardop. Keur goed of fout op de afstandsbediening (of met G/F op het tv-toetsenbord). Bij fout is de volgende in de rij aan de beurt.
 - **Afstandsbediening**: scan de QR-code op het startscherm van de tv (of klik op het telefoon-icoon rechtsboven). Je ziet de goede antwoorden en kunt starten, pauzeren, overslaan, muziek en geluid uitzetten en stoppen. Op de tv werkt `P` ook als pauzeknop.
+
+## Oorkondes en hall of fame
+
+- Na het podium: **Oorkondes uitreiken** toont op de tv één voor één een oorkonde (van de laatste plaats naar de winnaar). Iedereen krijgt een titel, zoals Kerstkampioen, Snelste Vinger, Vuurvreter of Rode Lantaarn. Op de telefoon kan elke speler zijn oorkonde opslaan of delen.
+- **Hall of fame** (startscherm, podium of afstandsbediening): ranglijst aller tijden, records en winnaars. Voer hiervoor het laatste stuk van `setup.sql` uit (tabel `games`). Proefspelletjes verwijder je in het beheer.

@@ -2,7 +2,7 @@
 (() => {
   const { sb, cfg, SHAPES, shapeSvg, esc, normQuestion, TYPE_LABELS, DEMO, uid, $, $$ } = KQ;
   const app = $('#app');
-  let list = [], editing = null, busy = false, music = {};
+  let list = [], editing = null, busy = false, music = {}, games = null;
   // meerdere quizzen (tabel "quizzes"); zonder die tabel werkt alles zoals vroeger met één lijst
   let quizzes = [], multi = false, quizId = localStorage.getItem('kq_admin_quiz') || null;
   const withQuiz = row => multi && quizId ? { ...row, quiz_id: quizId } : row;
@@ -58,6 +58,8 @@
     list = data;
     editing = null;
     music = {};
+    const gm = await sb.from('games').select('id,played_at,quiz_name,winner,winner_score,players').order('played_at', { ascending: false });
+    games = gm.error ? null : (gm.data || []);
     const m = await sb.storage.from(cfg.bucket).list('muziek');
     (m.data || []).forEach(f => { music[f.name] = f.updated_at || ''; });
     renderList();
@@ -108,6 +110,14 @@
           <label class="btn ghost sm filebtn">${music[k] !== undefined ? 'Vervangen' : 'Uploaden'}<input type="file" accept="audio/*" data-mup="${k}" hidden></label>
         </div>`).join('')}
         <p id="musstat" class="muted small"></p>
+      </section>
+      <section class="card">
+        <h2>Hall of fame</h2>
+        ${games == null ? '<p class="muted small">Voer het laatste stuk van <b>setup.sql</b> uit om gespeelde spellen te bewaren.</p>'
+          : games.length ? `<p class="muted small">Elk spel dat tot het podium komt, wordt hier bewaard. Proefspelletjes kun je weghalen.</p>
+            <ul class="gamelist">${games.map(g => `<li><span><b>${esc(g.winner || '?')}</b> won met ${g.winner_score} punten<small class="muted"> · ${new Date(g.played_at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' })}${g.quiz_name ? ' · ' + esc(g.quiz_name) : ''} · ${(g.players || []).length} spelers</small></span>
+              <button class="btn ghost sm danger" data-gdel="${esc(g.id)}">Verwijderen</button></li>`).join('')}</ul>`
+          : '<p class="muted small">Nog geen gespeelde spellen.</p>'}
       </section>
       ${list.length ? '' : '<p class="muted">Nog geen vragen. Zolang de lijst leeg is, speelt het tv-scherm met voorbeeldvragen.</p>'}
     </main>`;
@@ -164,6 +174,12 @@
     $$('[data-mup]').forEach(i => i.onchange = () => uploadMusic(i.dataset.mup, i.files[0]));
     $$('[data-mdel]').forEach(b => b.onclick = () => removeMusic(b.dataset.mdel));
     $$('[data-down]').forEach(b => b.onclick = () => move(Number(b.dataset.down), 1));
+    $$('[data-gdel]').forEach(b => b.onclick = async () => {
+      if (!confirm('Dit spel uit de hall of fame verwijderen?')) return;
+      const { error } = await sb.from('games').delete().eq('id', b.dataset.gdel);
+      if (error) return renderList('Verwijderen mislukt: ' + error.message);
+      loadList();
+    });
   }
 
   // ---------- Formulier ----------

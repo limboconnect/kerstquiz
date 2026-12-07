@@ -43,7 +43,7 @@
   }
 
   const PH = { setup: 'Startscherm', lobby: 'Wachten op spelers', video: 'Fragment speelt', intro: 'Vraag komt eraan', question: 'Vraag loopt',
-    suspense: 'Spanning…', reveal: 'Antwoord', scoreboard: 'Tussenstand', podium: 'Eindstand' };
+    suspense: 'Spanning…', reveal: 'Antwoord', scoreboard: 'Tussenstand', podium: 'Eindstand', awards: 'Oorkondes' };
 
   function render() {
     if (!key) {
@@ -58,14 +58,23 @@
     if (s.phase === 'setup') {
       main = `<section class="card">
         ${s.quizzes && s.quizzes.length ? `<label>Welke quiz?<select id="rquiz">${s.quizzes.map(z => `<option value="${esc(z.id)}" ${z.id === s.quiz ? 'selected' : ''}>${esc(z.name)} (${z.n})</option>`).join('')}</select></label>` : '<p class="muted">Vragen uit het beheer.</p>'}
-        <button class="btn big" data-c="start">Start nieuw spel</button></section>`;
+        <button class="btn big" data-c="start">Start nieuw spel</button>
+        <button class="btn ghost" data-c="fame">${s.fame ? 'Hall of fame sluiten' : 'Hall of fame tonen'}</button></section>`;
     } else if (s.phase === 'lobby') {
       main = `<section class="card"><p class="muted small">PIN <b>${esc(s.pin || '')}</b>${s.quizName ? ' · ' + esc(s.quizName) : ''}</p>
         <h2>${s.players.length} ${s.players.length === 1 ? 'speler' : 'spelers'}</h2>
         <p class="rnames">${s.players.map(p => `<span class="${p.online ? '' : 'off'}">${esc(p.name)}</span>`).join('') || '<span class="muted">Nog niemand…</span>'}</p>
         <button class="btn big" data-c="primary" ${s.players.length ? '' : 'disabled'}>Start quiz</button></section>`;
     } else if (s.phase === 'podium') {
-      main = `<section class="card"><h2>Eindstand</h2>${rankList(s.ranks)}<button class="btn big" data-c="end">Nieuw spel</button></section>`;
+      main = `<section class="card"><h2>Eindstand</h2>${rankList(s.ranks)}
+        <button class="btn big" data-c="primary">Oorkondes uitreiken</button>
+        <button class="btn ghost" data-c="fame">${s.fame ? 'Hall of fame sluiten' : 'Hall of fame tonen'}</button>
+        <button class="btn ghost" data-c="end">Nieuw spel</button></section>`;
+    } else if (s.phase === 'awards') {
+      const a = s.award || {};
+      main = `<section class="card"><p class="muted small">Oorkonde ${a.i} van ${a.n}</p><p class="rq">${esc(a.name || '')}</p>
+        <p class="ranswer"><span>Titel</span>${esc(a.title || '')}</p>
+        <button class="btn big" data-c="primary">${a.i >= a.n ? 'Terug naar het podium' : 'Volgende oorkonde'}</button></section>`;
     } else {
       const answered = s.players.filter(p => p.answered).length;
       let ctl = '';
@@ -93,7 +102,7 @@
       <button class="rt ${s.muted ? 'off' : ''}" data-c="mute">${ICON.sound}<span>Geluid ${s.muted ? 'uit' : 'aan'}</span></button>
       <button class="rt" id="rstop">${ICON.stop}<span>Stoppen</span></button></nav>`;
     const sheet = confirmStop ? `<div class="modal"><div class="card"><h2>Spel stoppen?</h2><div class="stack">
-        ${s.phase !== 'lobby' && s.phase !== 'podium' ? '<button class="btn" data-c="podium">Direct naar de uitslag</button>' : ''}
+        ${!['lobby', 'podium', 'awards'].includes(s.phase) ? '<button class="btn" data-c="podium">Direct naar de uitslag</button>' : ''}
         <button class="btn ghost danger" data-c="end">Spel beëindigen</button>
         <button class="btn ghost" id="rcancel">Doorgaan</button></div></div></div>` : '';
     set(`<header class="pbar"><span class="pname">Quizmaster</span><span class="rstat"><i class="dot ${tvOk ? 'ok' : 'bad'}"></i>${tvOk ? esc(PH[s.phase] || '') : 'tv niet bereikbaar'}${s.paused ? ' · pauze' : ''}</span></header>

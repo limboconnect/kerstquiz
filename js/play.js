@@ -121,7 +121,7 @@
     document.body.className = 'phone';
     if (s.paused) return screen(`<h1 class="ptitle huge">Pauze</h1><p class="muted">De quizmaster heeft het spel even stilgezet.</p>`, 'pcenter');
     const views = { lobby: vLobby, intro: vIntro, question: vQuestion, reveal: vReveal, scoreboard: vScore, podium: vPodium,
-      video: vVideo, suspense: vSuspense };
+      video: vVideo, suspense: vSuspense, awards: vPodium };
     (views[s.phase] || vLobby)();
   }
 
@@ -294,7 +294,29 @@
     const r = (st.ranks || []).find(p => p.id === pid);
     const pl = r?.rank;
     const title = pl === 1 ? 'Jij hebt gewonnen!' : pl === 2 ? 'Tweede plaats!' : pl === 3 ? 'Derde plaats!' : `Plek ${pl ?? '?'}`;
-    screen(`<p class="muted">Eindstand</p><h1 class="ptitle huge">${title}</h1><p class="psub">${r?.score ?? 0} punten</p><p class="muted">Kijk naar de tv voor het podium.</p>`, `pcenter result ${pl && pl <= 3 ? 'good' : ''}`);
+    const aw = st.awards?.[pid];
+    screen(`<p class="muted">Eindstand</p><h1 class="ptitle huge">${title}</h1><p class="psub">${r?.score ?? 0} punten</p>
+      ${aw ? `<div class="pcert"><p class="muted small">Jouw oorkonde: <b>${esc(aw.title)}</b></p><img id="certimg" alt="Jouw oorkonde" hidden><p class="muted small" id="certload">Oorkonde maken…</p>
+        <button class="btn big" id="certsave" hidden>Oorkonde opslaan</button><p class="muted small" id="certtip" hidden>Lukt opslaan niet? Houd de afbeelding ingedrukt.</p></div>`
+        : '<p class="muted">Kijk naar de tv voor het podium.</p>'}`, `pcenter result ${pl && pl <= 3 ? 'good' : ''}`);
+    if (aw) showCert(aw);
+  }
+  let certCache = { key: '', url: '', blob: null };
+  async function showCert(aw) {
+    const key = JSON.stringify([aw, myAvatar.length, st.date]);
+    if (certCache.key !== key) {
+      const c = await KQAward.draw({ ...aw, name: me()?.name || myName, avatar: myAvatar, quizName: st.quizName, date: st.date });
+      certCache = { key, url: c.toDataURL('image/jpeg', 0.92), blob: await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92)) };
+    }
+    const img = $('#certimg'); if (!img) return;
+    img.src = certCache.url; img.hidden = false;
+    $('#certload').hidden = true; $('#certsave').hidden = false; $('#certtip').hidden = false;
+    $('#certsave').onclick = async () => {
+      const fname = 'oorkonde-' + (me()?.name || myName).replace(/[^\w-]+/g, '') + '.jpg';
+      const file = new File([certCache.blob], fname, { type: 'image/jpeg' });
+      if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Mijn kerstquiz-oorkonde' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      const a = document.createElement('a'); a.href = certCache.url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+    };
   }
 
   renderJoin();

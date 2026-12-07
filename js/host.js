@@ -24,6 +24,7 @@
   }
   function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { } }
   const cur = () => S.questions[S.qi];
+  const stt = p => p.stats || (p.stats = { correct: 0, answered: 0, maxStreak: 0, fastest: null, buzz: 0 });
   const isBuzz = () => S.phase === 'question' && cur()?.type === 'buzzer' && S.buzz;
   // resterende tijd in ms, ook als de klok stilstaat (pauze of buzzer-beurt)
   function remMs() {
@@ -90,6 +91,7 @@
       st.prevRanks = S.prevRanks || {};
     }
     if (S.phase !== 'lobby') st.ranks = ranks();
+    if (S.phase === 'podium' || S.phase === 'awards') { st.awards = S.awards || {}; st.quizName = S.quizName || ''; st.date = dateStr(); }
     send('state', st);
     sendRemote();
   }
@@ -491,7 +493,7 @@
     } else if (!on && ov) ov.remove();
   }
   function skip() {
-    if (['setup', 'lobby', 'podium'].includes(S.phase)) return;
+    if (['setup', 'lobby', 'podium', 'awards'].includes(S.phase)) return;
     stopRunning();
     S.paused = false; S.buzz = null; showPause();
     Sound.stopLoop();
@@ -535,17 +537,18 @@
     if (!rch) return;
     clearTimeout(rT);
     rT = setTimeout(() => {
-      const q = S.qi >= 0 && !['setup', 'lobby', 'podium'].includes(S.phase) ? cur() : null;
+      const q = S.qi >= 0 && !['setup', 'lobby', 'podium', 'awards'].includes(S.phase) ? cur() : null;
       const name = id => S.players[id]?.name || '?';
       rch.send({ type: 'broadcast', event: 'rstate', payload: {
-        phase: resumeOffer ? 'setup' : S.phase, paused: !!S.paused, muted: Sound.isMuted(), musicOff: Sound.isMusicOff(),
+        phase: resumeOffer ? 'setup' : S.phase, paused: !!S.paused, fame: !!document.getElementById('fame'),
+        award: S.phase === 'awards' ? { i: S.awardIdx + 1, n: S.awardOrder.length, name: S.players[S.awardOrder[S.awardIdx]]?.name || '', title: S.awards?.[S.awardOrder[S.awardIdx]]?.title || '' } : null, muted: Sound.isMuted(), musicOff: Sound.isMusicOff(),
         pin: S.pin, qi: S.qi, total: S.questions.length, quizName: S.quizName || '',
         quizzes: S.phase === 'setup' || resumeOffer ? quizList : null, quiz: tvQuiz,
         players: players().map(p => ({ name: p.name, score: p.score || 0, online: online.has(p.id), answered: !!S.answers[p.id] })),
         q: q ? { type: q.type, text: q.text, round: q.round || '', answer: answerText(q), image_url: q.image_url || null } : null,
         remaining: S.phase === 'question' ? remMs() : null, running: S.phase === 'question' && !S.paused && !(S.buzz && S.buzz.turn),
         buzz: isBuzz() ? { turn: S.buzz.turn ? name(S.buzz.turn) : null, queue: S.buzz.order.filter(x => x !== S.buzz.turn && !S.buzz.out.includes(x)).map(name), out: S.buzz.out.map(name) } : null,
-        ranks: S.phase === 'scoreboard' || S.phase === 'reveal' || S.phase === 'podium' ? ranks().slice(0, 8).map(r => ({ name: r.name, score: r.score, last: r.last })) : null
+        ranks: ['scoreboard', 'reveal', 'podium', 'awards'].includes(S.phase) ? ranks().slice(0, 8).map(r => ({ name: r.name, score: r.score, last: r.last })) : null
       } });
     }, 60);
   }
@@ -559,8 +562,9 @@
     }
     const acts = { primary, skip, pause: togglePause, mute: toggleMute, music: toggleMusic,
       ok: () => judge(true), wrong: () => judge(false), reveal: () => { if (S.phase === 'question') reveal(); },
-      podium: () => { if (S.phase !== 'setup' && S.phase !== 'lobby' && S.phase !== 'podium') { stopRunning(); S.paused = false; showPause(); podium(); } },
-      end: () => { if (S.phase !== 'setup') newGame(); } };
+      podium: () => { if (!['setup', 'lobby', 'podium', 'awards'].includes(S.phase)) { stopRunning(); S.paused = false; showPause(); podium(); } },
+      end: () => { if (S.phase !== 'setup') newGame(); },
+      fame: () => { if ($('#fame')) closeFame(); else openFame(); } };
     if (acts[a]) acts[a]();
     sendRemote();
   }
@@ -619,6 +623,9 @@
           }
         } else if (wrong) p.streak = 0;
         if (won || wrong) nAns++;
+        const sx = stt(p);
+        if (won) { sx.correct++; sx.buzz++; sx.maxStreak = Math.max(sx.maxStreak, p.streak || 0); }
+        if (won || wrong) sx.answered++;
         p.last = pts + bonus;
         p.score = (p.score || 0) + pts + bonus;
         res[p.id] = { answered: won || wrong, correct: won, points: pts, bonus, streak: p.streak || 0, value: null, buzzed: b.order.includes(p.id), wrong };
@@ -658,6 +665,9 @@
       }
       p.last = pts + bonus;
       p.score = (p.score || 0) + pts + bonus;
+      const sx = stt(p);
+      if (a) sx.answered++;
+      if (ev.correct) { sx.correct++; sx.maxStreak = Math.max(sx.maxStreak, p.streak); if (sx.fastest == null || a.t < sx.fastest) sx.fastest = a.t; }
       res[p.id] = { answered: !!a, correct: ev.correct, points: pts, bonus, streak: p.streak, value: a ? a.value : null };
     }
     S.results = res;
@@ -693,6 +703,9 @@
   function podium() {
     clearInterval(tick); clearTimeout(introT);
     S.phase = 'podium';
+    S.awards = KQAward.compute(ranks().map(r => ({ ...r, stats: S.players[r.id]?.stats })));
+    S.playedAt = S.playedAt || Date.now();
+    saveGame();
     save();
     Sound.stopLoop();
     render();
@@ -710,6 +723,8 @@
     else if (S.phase === 'video') videoDone();
     else if (S.phase === 'reveal') { if (cur().type === 'poll') nextQuestion(); else scoreboard(); }
     else if (S.phase === 'scoreboard') nextQuestion();
+    else if (S.phase === 'podium') startAwards();
+    else if (S.phase === 'awards') nextAward();
   }
 
   // Eigen muziek uit Supabase Storage (map "muziek")
@@ -802,7 +817,7 @@
     const sg = $('#stopgame');
     if (sg) sg.onclick = openStopMenu;
     if (f) f.onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
-    $$('[data-act]').forEach(b => b.onclick = () => ({ primary, reveal, podium, newGame, skip, judgeOk: () => judge(true), judgeNo: () => judge(false) })[b.dataset.act]());
+    $$('[data-act]').forEach(b => b.onclick = () => ({ primary, reveal, podium, newGame, skip, fame: openFame, judgeOk: () => judge(true), judgeNo: () => judge(false) })[b.dataset.act]());
     updateLive();
   }
 
@@ -811,7 +826,7 @@
     document.body.className = 'tv phase-' + ph;
     if (S.phase !== 'question') document.body.classList.remove('hurry');
     const r = { setup: renderSetup, lobby: renderLobby, intro: renderIntro, question: renderQuestion, video: renderVideo,
-      suspense: renderSuspense, reveal: renderReveal, scoreboard: renderScoreboard, podium: renderPodium }[ph];
+      suspense: renderSuspense, reveal: renderReveal, scoreboard: renderScoreboard, podium: renderPodium, awards: renderAwards }[ph];
     r();
     showPause();
     sendRemote();
@@ -837,7 +852,7 @@
         <p>${qInfo.demo ? `Nog geen eigen vragen gevonden. Je speelt met <b>${DEMO.length} voorbeeldvragen</b>.` : `<b>${qInfo.list.length} vragen</b> klaar.`}</p>
         ${qInfo.err ? `<p class="warn">Database niet bereikbaar: ${esc(qInfo.err)}. Heb je setup.sql al uitgevoerd?</p>` : ''}
         <p class="muted small">Muziek: ${musicInfo.length ? 'eigen uploads (' + musicInfo.join(', ') + ')' : 'standaard kerstmuziek'}</p>
-        <a class="link" href="admin.html">Vragen en muziek beheren</a>
+        <a class="link" href="admin.html">Vragen en muziek beheren</a> · <button class="link" id="famebtn">Hall of fame</button>
       </section>
       <section class="card remotecard">
         <div class="rqr">${qrSvg(remoteUrl())}</div>
@@ -855,6 +870,7 @@
       <button class="btn big" id="start">Start nieuw spel</button>
     </main>`;
     $('#start').onclick = () => { resumeOffer = false; startGame(); };
+    $('#famebtn').onclick = openFame;
     const qs = $('#quizsel');
     if (qs) qs.onchange = async () => { tvQuiz = qs.value; localStorage.setItem('kq_tv_quiz', tvQuiz); render(); };
     sendRemote();
@@ -1172,10 +1188,94 @@
       <h1 class="title">En de winnaar is…</h1>
       <div class="pods">${spot(r[1], 2, 1.8)}${spot(r[0], 1, 3.6)}${spot(r[2], 3, 0.4)}</div>
       ${r.length > 3 ? `<ol class="rest" start="4">${r.slice(3).map(p => `<li><span>${esc(p.name)}</span><b>${p.score}</b></li>`).join('')}</ol>` : ''}
-      <footer class="tvfoot"><span></span><button class="btn ghost" data-act="newGame">Nieuw spel</button></footer>
+      <footer class="tvfoot"><span class="row"><button class="btn ghost" data-act="newGame">Nieuw spel</button><button class="btn ghost" data-act="fame">Hall of fame</button></span>
+        <button class="btn big" data-act="primary">Oorkondes uitreiken</button></footer>
     </main>`;
     bindCommon();
   }
+
+  // ---------- Oorkondes ----------
+  const dateStr = () => new Date(S.playedAt || Date.now()).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' });
+  function startAwards() {
+    if (!S.awards) return;
+    S.awardOrder = ranks().map(r => r.id).reverse();
+    S.awardIdx = 0;
+    S.phase = 'awards';
+    save(); render(); sendState();
+  }
+  function nextAward() {
+    if (S.awardIdx < S.awardOrder.length - 1) { S.awardIdx++; save(); render(); sendState(); }
+    else { S.phase = 'podium'; save(); render(); sendState(); }
+  }
+  async function renderAwards() {
+    const id = S.awardOrder[S.awardIdx], p = S.players[id], a = S.awards[id];
+    const lastOne = S.awardIdx === S.awardOrder.length - 1;
+    app.innerHTML = `<main class="screen awards">
+      ${topbar('<span class="brand">Oorkondes <small>Villa Lemmens</small></span>')}
+      <div class="certwrap"><div class="certslot" id="cert"></div></div>
+      <footer class="tvfoot"><span class="count">Oorkonde ${S.awardIdx + 1} van ${S.awardOrder.length}</span>
+        <button class="btn big" data-act="primary">${lastOne ? 'Terug naar het podium' : 'Volgende oorkonde'}</button></footer>
+    </main>`;
+    bindCommon();
+    if (!p || !a) return;
+    const myIdx = S.awardIdx;
+    const c = await KQAward.draw({ ...a, name: p.name, avatar: p.avatar, quizName: S.quizName, date: dateStr() });
+    if (S.phase !== 'awards' || S.awardIdx !== myIdx) return;
+    c.className = 'cert';
+    $('#cert')?.appendChild(c);
+    if (a.rank === 1) { Sound.fanfare(); confetti(); } else if (a.rank <= 3) Sound.reveal(); else Sound.bells();
+  }
+
+  // ---------- Hall of fame ----------
+  async function saveGame() {
+    if (S.saved || S.demo || !players().length || !S.awards) return;
+    S.saved = true; save();
+    const r = ranks(), w = r[0];
+    const row = { quiz_name: S.quizName || '', winner: w?.name || '', winner_score: w?.score || 0,
+      winner_avatar: w && S.players[w.id]?.avatar || null,
+      players: r.map(x => { const st = S.players[x.id]?.stats || {}; return { name: x.name, score: x.score, rank: x.rank,
+        correct: st.correct || 0, maxStreak: st.maxStreak || 0, fastest: st.fastest ?? null, buzz: st.buzz || 0, title: S.awards[x.id]?.title || '' }; }) };
+    const { error } = await sb.from('games').insert(row);
+    if (error) console.warn('Hall of fame niet opgeslagen:', error.message);
+  }
+  async function openFame() {
+    if ($('#fame')) return;
+    const d = document.createElement('div');
+    d.id = 'fame'; d.className = 'fame';
+    d.innerHTML = '<p class="muted">Hall of fame laden…</p>';
+    document.body.appendChild(d);
+    sendRemote();
+    const { data, error } = await sb.from('games').select('*').order('played_at', { ascending: false });
+    if (!document.getElementById('fame')) return;
+    if (error) { d.innerHTML = `<div class="famebox"><h1 class="title">Hall of fame</h1><p class="warn">Nog niet beschikbaar: voer het nieuwste stuk van setup.sql uit.</p><button class="btn" id="fclose">Sluiten</button></div>`; $('#fclose').onclick = closeFame; return; }
+    const games = data || [];
+    const fmt = t => new Date(t).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+    const all = {};
+    games.forEach(g => (g.players || []).forEach(p => {
+      const k = p.name.trim().toLowerCase();
+      const a = all[k] || (all[k] = { name: p.name, wins: 0, podium: 0, games: 0, points: 0 });
+      a.games++; a.points += p.score || 0; if (p.rank === 1) a.wins++; if (p.rank <= 3) a.podium++;
+    }));
+    const table = Object.values(all).sort((a, b) => b.wins - a.wins || b.podium - a.podium || b.points - a.points).slice(0, 10);
+    const best = (fn, better) => { let r = null; games.forEach(g => (g.players || []).forEach(p => { const v = fn(p); if (v != null && (r == null || better(v, r.v))) r = { v, p, g }; })); return r; };
+    const recs = [
+      ['Hoogste score', best(p => p.score || null, (a, b) => a > b), v => v + ' punten'],
+      ['Langste reeks', best(p => p.maxStreak >= 2 ? p.maxStreak : null, (a, b) => a > b), v => v + ' op rij goed'],
+      ['Snelste antwoord', best(p => p.fastest ?? null, (a, b) => a < b), v => (v / 1000).toFixed(1).replace('.', ',') + ' sec'],
+      ['Meeste goed in één spel', best(p => p.correct || null, (a, b) => a > b), v => v + ' vragen'],
+      ['Buzzerkoning', best(p => p.buzz || null, (a, b) => a > b), v => v + '× eerste en goed']
+    ].filter(x => x[1]);
+    d.innerHTML = `<div class="famebox">
+      <h1 class="title">Hall of fame</h1>
+      ${games.length ? `<div class="famegrid">
+        <section><h2>Ranglijst aller tijden</h2><ol class="fametable">${table.map(a => `<li><span>${esc(a.name)}</span><b>${a.wins} ${a.wins === 1 ? 'winst' : 'winsten'}</b><small>${a.podium}× podium · ${a.games} ${a.games === 1 ? 'spel' : 'spellen'}</small></li>`).join('')}</ol></section>
+        <section><h2>Records</h2><ul class="famerecs">${recs.map(([t, r, f]) => `<li><small>${t}</small><b>${esc(f(r.v))}</b><span>${esc(r.p.name)} · ${fmt(r.g.played_at)}</span></li>`).join('')}</ul></section>
+        <section><h2>Winnaars</h2><ul class="famewins">${games.slice(0, 8).map(g => `<li>${g.winner_avatar ? `<img class="av md" src="${esc(g.winner_avatar)}" alt="">` : ''}<span><b>${esc(g.winner || '?')}</b><small>${fmt(g.played_at)}${g.quiz_name ? ' · ' + esc(g.quiz_name) : ''} · ${g.winner_score} punten</small></span></li>`).join('')}</ul></section>
+      </div>` : '<p class="muted">Nog geen gespeelde spellen. Na het eerste podium verschijnt hier de winnaar.</p>'}
+      <button class="btn big" id="fclose">Sluiten</button></div>`;
+    $('#fclose').onclick = closeFame;
+  }
+  function closeFame() { $('#fame')?.remove(); sendRemote(); }
 
   function openRemoteQr() {
     if ($('.modal')) return;
@@ -1238,7 +1338,8 @@
   }
 
   document.addEventListener('keydown', e => {
-    if (e.target.matches('input, textarea, select, button, a, summary') || $('.modal')) return;
+    if (e.key === 'Escape' && $('#fame')) return closeFame();
+    if (e.target.matches('input, textarea, select, button, a, summary') || $('.modal') || $('#fame')) return;
     if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); primary(); }
     if (isBuzz() && S.buzz.turn && (e.key === 'g' || e.key === 'f')) judge(e.key === 'g');
     if (e.key === 'p') togglePause();
