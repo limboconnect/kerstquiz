@@ -127,3 +127,9 @@ Het pakket **Kunstwerken** gebruikt foto's van schilderijen waarvan het auteursr
 ## Raad het geluid
 
 De geluiden in `music/geluiden/` komen van [Pixabay](https://pixabay.com/sound-effects/) (Pixabay Content License) en zijn ingekort tot maximaal 8 seconden.
+
+## Meerdere quizzen, buzzer en afstandsbediening
+
+- **Meerdere quizzen**: voer eerst het laatste stuk van `setup.sql` uit (tabel `quizzes`). Je bestaande vragen komen dan in "Kerstquiz 2026". In het beheer kies je bovenaan welke quiz je bewerkt; op de tv kies je bij de start welke quiz je speelt.
+- **Buzzer-vraag**: wie het eerst drukt, zegt het antwoord hardop. Keur goed of fout op de afstandsbediening (of met G/F op het tv-toetsenbord). Bij fout is de volgende in de rij aan de beurt.
+- **Afstandsbediening**: scan de QR-code op het startscherm van de tv (of klik op het telefoon-icoon rechtsboven). Je ziet de goede antwoorden en kunt starten, pauzeren, overslaan, muziek en geluid uitzetten en stoppen. Op de tv werkt `P` ook als pauzeknop.

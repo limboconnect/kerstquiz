@@ -62,3 +62,33 @@ alter table public.questions
 alter table public.questions add column if not exists effect text;
 alter table public.questions drop constraint if exists questions_type_check;
 alter table public.questions add constraint questions_type_check check (type in ('quiz', 'truefalse', 'slider', 'type', 'poll'));
+
+-- Meerdere quizzen + buzzer-vragen
+create table if not exists public.quizzes (
+  id         uuid primary key default gen_random_uuid(),
+  name       text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.quizzes enable row level security;
+grant select on public.quizzes to anon, authenticated;
+grant insert, update, delete on public.quizzes to authenticated;
+drop policy if exists "quizzen lezen" on public.quizzes;
+create policy "quizzen lezen" on public.quizzes for select using (true);
+drop policy if exists "quizzen beheren" on public.quizzes;
+create policy "quizzen beheren" on public.quizzes for all to authenticated using (true) with check (true);
+
+alter table public.questions add column if not exists quiz_id uuid references public.quizzes(id) on delete cascade;
+
+-- bestaande vragen komen in de quiz "Kerstquiz 2026"
+do $$
+declare qid uuid;
+begin
+  if exists (select 1 from public.questions where quiz_id is null) then
+    select id into qid from public.quizzes order by created_at limit 1;
+    if qid is null then insert into public.quizzes (name) values ('Kerstquiz 2026') returning id into qid; end if;
+    update public.questions set quiz_id = qid where quiz_id is null;
+  end if;
+end $$;
+
+alter table public.questions drop constraint if exists questions_type_check;
+alter table public.questions add constraint questions_type_check check (type in ('quiz', 'truefalse', 'slider', 'type', 'poll', 'buzzer'));

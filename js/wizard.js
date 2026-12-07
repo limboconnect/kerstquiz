@@ -95,7 +95,7 @@ window.KQWizard = (() => {
   const MAX_MB = 45;
 
   // ---------- Wizard ----------
-  function open(app, { startPos = 0, onDone, onCancel }) {
+  function open(app, { startPos = 0, onDone, onCancel, quizId = null }) {
     let items = [];
     const names = () => ($('#wnames')?.value ?? localStorage.getItem('kq_names') ?? '').split(/\n|,/).map(s => s.trim()).filter(Boolean);
     stepOne();
@@ -354,6 +354,7 @@ window.KQWizard = (() => {
             r.row.media_url = await uploadMedia(r.it.file);
           }
           r.row.position = startPos + n;
+          if (quizId) r.row.quiz_id = quizId;
         }
         prog.textContent = 'Vragen opslaan…';
         const { error } = await sb.from('questions').insert(rows.map(r => r.row));

@@ -214,8 +214,9 @@ window.Sound = (() => {
   }
 
   // ---------- Openbare functies ----------
-  function lobby() { if (!init()) return; tracks.lobby ? playFile(tracks.lobby) : lobbySynth(); }
-  function question() { if (!init()) return; tracks.vraag ? playFile(tracks.vraag) : questionSynth(); }
+  let musicOff = localStorage.getItem('kq_music_off') === '1';
+  function lobby() { if (musicOff || !init()) return; tracks.lobby ? playFile(tracks.lobby) : lobbySynth(); }
+  function question() { if (musicOff || !init()) return; tracks.vraag ? playFile(tracks.vraag) : questionSynth(); }
 
   function drumroll(seconds = 3.4, hit = true) {
     if (!init()) return;
@@ -330,5 +331,6 @@ window.Sound = (() => {
   }
   function setTracks(t) { tracks = t || {}; }
 
-  return { init, preload, lobby, question, stopLoop, setMuted, setTracks, isMuted: () => muted, ...fx };
+  function setMusicOff(m) { musicOff = m; localStorage.setItem('kq_music_off', m ? '1' : '0'); if (m) stopLoop(); }
+  return { init, preload, lobby, question, stopLoop, setMuted, setTracks, setMusicOff, isMusicOff: () => musicOff, isMuted: () => muted, ...fx };
 })();

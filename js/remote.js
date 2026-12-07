@@ -1,0 +1,126 @@
+// Afstandsbediening voor de quizmaster (eigen telefoon)
+(() => {
+  const { sb, esc, $, $$ } = KQ;
+  const app = $('#app');
+  let key = (new URLSearchParams(location.search).get('k') || localStorage.getItem('kq_remote_key') || '').replace(/[^a-z0-9]/gi, '');
+  if (key) localStorage.setItem('kq_remote_key', key);
+  let ch = null, st = null, seenAt = 0, gotAt = 0, lastHtml = '', confirmStop = false, wl = null;
+
+  const ICON = {
+    pause: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+    play: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>',
+    music: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+    sound: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+    skip: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M5 5v14l9-7zM15 5h3v14h-3z"/></svg>'
+  };
+
+  function cmd(a, extra = {}) {
+    if (!ch) return;
+    ch.send({ type: 'broadcast', event: 'cmd', payload: { a, ...extra } });
+    navigator.vibrate?.(25);
+  }
+  async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wl = await navigator.wakeLock.request('screen'); } catch (e) { } }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); ch?.send({ type: 'broadcast', event: 'rsync', payload: {} }); } });
+
+  function connect() {
+    ch = sb.channel('kq-r-' + key, { config: { broadcast: { self: false }, presence: { key: 'remote-' + KQ.uid().slice(0, 8) } } });
+    ch.on('broadcast', { event: 'rstate' }, ({ payload }) => { st = payload; seenAt = gotAt = Date.now(); render(); })
+      .subscribe(status => {
+        if (status === 'SUBSCRIBED') { ch.track({ role: 'remote' }); ch.send({ type: 'broadcast', event: 'rsync', payload: {} }); }
+        render();
+      });
+    setInterval(() => {
+      if (Date.now() - seenAt > 6000) ch.send({ type: 'broadcast', event: 'rsync', payload: {} });
+      render();
+      const t = $('#rtime');
+      if (t && st) {
+        const ms = st.running ? st.remaining - (Date.now() - gotAt) : st.remaining;
+        t.textContent = Math.max(0, Math.ceil((ms || 0) / 1000));
+      }
+    }, 500);
+    keepAwake();
+  }
+
+  const PH = { setup: 'Startscherm', lobby: 'Wachten op spelers', video: 'Fragment speelt', intro: 'Vraag komt eraan', question: 'Vraag loopt',
+    suspense: 'Spanning…', reveal: 'Antwoord', scoreboard: 'Tussenstand', podium: 'Eindstand' };
+
+  function render() {
+    if (!key) {
+      return set(`<main class="pcenter"><h1 class="title">Afstandsbediening</h1>
+        <p>Scan de QR-code bij <b>Afstandsbediening</b> op het startscherm van de tv.</p>
+        <p class="muted small">Of klik op de tv rechtsboven op het telefoon-icoon.</p></main>`);
+    }
+    const tvOk = st && Date.now() - seenAt < 9000;
+    if (!st) return set(`<main class="pcenter"><h1 class="title">Afstandsbediening</h1><p class="muted">Verbinden met de tv…</p><p class="muted small">Staat het tv-scherm (host.html) open?</p></main>`);
+    const s = st, q = s.q;
+    let main = '';
+    if (s.phase === 'setup') {
+      main = `<section class="card">
+        ${s.quizzes && s.quizzes.length ? `<label>Welke quiz?<select id="rquiz">${s.quizzes.map(z => `<option value="${esc(z.id)}" ${z.id === s.quiz ? 'selected' : ''}>${esc(z.name)} (${z.n})</option>`).join('')}</select></label>` : '<p class="muted">Vragen uit het beheer.</p>'}
+        <button class="btn big" data-c="start">Start nieuw spel</button></section>`;
+    } else if (s.phase === 'lobby') {
+      main = `<section class="card"><p class="muted small">PIN <b>${esc(s.pin || '')}</b>${s.quizName ? ' · ' + esc(s.quizName) : ''}</p>
+        <h2>${s.players.length} ${s.players.length === 1 ? 'speler' : 'spelers'}</h2>
+        <p class="rnames">${s.players.map(p => `<span class="${p.online ? '' : 'off'}">${esc(p.name)}</span>`).join('') || '<span class="muted">Nog niemand…</span>'}</p>
+        <button class="btn big" data-c="primary" ${s.players.length ? '' : 'disabled'}>Start quiz</button></section>`;
+    } else if (s.phase === 'podium') {
+      main = `<section class="card"><h2>Eindstand</h2>${rankList(s.ranks)}<button class="btn big" data-c="end">Nieuw spel</button></section>`;
+    } else {
+      const answered = s.players.filter(p => p.answered).length;
+      let ctl = '';
+      if (s.phase === 'video') ctl = '<button class="btn big" data-c="primary">Naar de vraag</button>';
+      else if (s.phase === 'question' && s.buzz) {
+        ctl = s.buzz.turn ? `<div class="rturn"><span class="muted small">Aan de beurt</span><b>${esc(s.buzz.turn)}</b></div>
+            <div class="rjudge"><button class="btn big good" data-c="ok">Goed</button><button class="btn big bad" data-c="wrong">Fout</button></div>`
+          : `<p class="muted">Wachten op een buzzer…</p><button class="btn ghost" data-c="reveal">Niemand weet het</button>`;
+        if (s.buzz.queue.length) ctl += `<p class="small muted">In de rij: ${s.buzz.queue.map(esc).join(', ')}</p>`;
+        if (s.buzz.out.length) ctl += `<p class="small muted">Fout: ${s.buzz.out.map(esc).join(', ')}</p>`;
+      } else if (s.phase === 'question') ctl = `<p class="muted">${answered} van ${s.players.length} geantwoord</p><button class="btn big" data-c="reveal">Tijd stoppen</button>`;
+      else if (s.phase === 'reveal') ctl = `<button class="btn big" data-c="primary">${q?.type === 'poll' ? 'Volgende vraag' : 'Naar de tussenstand'}</button>`;
+      else if (s.phase === 'scoreboard') ctl = `${rankList(s.ranks)}<button class="btn big" data-c="primary">${s.qi >= s.total - 1 ? 'Naar de uitslag' : 'Volgende vraag'}</button>`;
+      else ctl = `<p class="muted">${esc(PH[s.phase] || '')}</p>`;
+      main = `<section class="card">
+        <p class="muted small">${q?.round ? esc(q.round) + ' · ' : ''}Vraag ${s.qi + 1} van ${s.total}${s.phase === 'question' ? ` · <b id="rtime"></b>s` : ''}</p>
+        ${q ? `<p class="rq">${esc(q.text)}</p>${q.answer ? `<p class="ranswer"><span>Antwoord</span>${esc(q.answer)}</p>` : ''}` : ''}
+        ${ctl}
+        ${['video', 'intro', 'question', 'suspense', 'reveal', 'scoreboard'].includes(s.phase) ? `<button class="btn ghost sm" data-c="skip">${ICON.skip} Vraag overslaan</button>` : ''}
+      </section>`;
+    }
+    const tools = s.phase === 'setup' ? '' : `<nav class="rtools">
+      <button class="rt ${s.paused ? 'on' : ''}" data-c="pause">${s.paused ? ICON.play : ICON.pause}<span>${s.paused ? 'Hervatten' : 'Pauze'}</span></button>
+      <button class="rt ${s.musicOff ? 'off' : ''}" data-c="music">${ICON.music}<span>Muziek ${s.musicOff ? 'uit' : 'aan'}</span></button>
+      <button class="rt ${s.muted ? 'off' : ''}" data-c="mute">${ICON.sound}<span>Geluid ${s.muted ? 'uit' : 'aan'}</span></button>
+      <button class="rt" id="rstop">${ICON.stop}<span>Stoppen</span></button></nav>`;
+    const sheet = confirmStop ? `<div class="modal"><div class="card"><h2>Spel stoppen?</h2><div class="stack">
+        ${s.phase !== 'lobby' && s.phase !== 'podium' ? '<button class="btn" data-c="podium">Direct naar de uitslag</button>' : ''}
+        <button class="btn ghost danger" data-c="end">Spel beëindigen</button>
+        <button class="btn ghost" id="rcancel">Doorgaan</button></div></div></div>` : '';
+    set(`<header class="pbar"><span class="pname">Quizmaster</span><span class="rstat"><i class="dot ${tvOk ? 'ok' : 'bad'}"></i>${tvOk ? esc(PH[s.phase] || '') : 'tv niet bereikbaar'}${s.paused ? ' · pauze' : ''}</span></header>
+      <main class="pmain rmain">${main}</main>${tools}${sheet}`);
+  }
+  function rankList(r) {
+    if (!r || !r.length) return '';
+    return `<ol class="rranks">${r.map(p => `<li><span>${esc(p.name)}</span><b>${p.score}</b>${p.last ? `<small>+${p.last}</small>` : ''}</li>`).join('')}</ol>`;
+  }
+  function set(html) {
+    if (html === lastHtml) return;
+    lastHtml = html;
+    app.innerHTML = html;
+    $$('[data-c]').forEach(b => b.onclick = () => {
+      const c = b.dataset.c;
+      if (c === 'podium' || c === 'end') confirmStop = false;
+      if (c === 'start') return cmd('start', { quiz: $('#rquiz')?.value });
+      cmd(c);
+    });
+    const rq = $('#rquiz');
+    if (rq) rq.onchange = () => cmd('choose', { quiz: rq.value });
+    const rs = $('#rstop');
+    if (rs) rs.onclick = () => { confirmStop = true; render(); };
+    const rc = $('#rcancel');
+    if (rc) rc.onclick = () => { confirmStop = false; render(); };
+  }
+
+  render();
+  if (key) connect();
+})();

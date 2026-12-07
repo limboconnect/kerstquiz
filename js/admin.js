@@ -3,6 +3,10 @@
   const { sb, cfg, SHAPES, shapeSvg, esc, normQuestion, TYPE_LABELS, DEMO, uid, $, $$ } = KQ;
   const app = $('#app');
   let list = [], editing = null, busy = false, music = {};
+  // meerdere quizzen (tabel "quizzes"); zonder die tabel werkt alles zoals vroeger met één lijst
+  let quizzes = [], multi = false, quizId = localStorage.getItem('kq_admin_quiz') || null;
+  const withQuiz = row => multi && quizId ? { ...row, quiz_id: quizId } : row;
+  const quizName = () => (quizzes.find(x => x.id === quizId) || {}).name || 'Kerstquiz';
   const SLOTS = [['lobby', 'Lobby (wachten op spelers)'], ['vraag', 'Tijdens een vraag'], ['podium', 'Podium (eindstand)']];
 
   const blankQ = () => ({ type: 'quiz', text: '', round: '', image_url: null, answers: ['', '', '', ''], correct: [0],
@@ -38,7 +42,18 @@
   }
 
   async function loadList() {
-    const { data, error } = await sb.from('questions').select('*').order('position').order('created_at');
+    const qz = await sb.from('quizzes').select('*').order('created_at');
+    multi = !qz.error;
+    quizzes = qz.data || [];
+    if (multi && !quizzes.length) {
+      const ins = await sb.from('quizzes').insert({ name: 'Kerstquiz 2026' }).select();
+      if (!ins.error) quizzes = ins.data;
+    }
+    if (multi && quizzes.length && !quizzes.find(x => x.id === quizId)) quizId = quizzes[0].id;
+    if (quizId) localStorage.setItem('kq_admin_quiz', quizId);
+    let qb = sb.from('questions').select('*');
+    if (multi && quizId) qb = qb.eq('quiz_id', quizId);
+    const { data, error } = await qb.order('position').order('created_at');
     if (error) { app.innerHTML = `<main class="admin"><p class="warn">Fout bij laden: ${esc(error.message)}. Heb je setup.sql uitgevoerd?</p></main>`; return; }
     list = data;
     editing = null;
@@ -50,7 +65,16 @@
 
   function renderList(msg = '') {
     app.innerHTML = `<main class="admin">
-      <header class="abar"><h1 class="title">Vragen (${list.length})</h1>
+      <section class="card quizbar">
+        ${multi ? `<label>Quiz<select id="qsel">${quizzes.map(z => `<option value="${esc(z.id)}" ${z.id === quizId ? 'selected' : ''}>${esc(z.name)}</option>`).join('')}</select></label>
+        <div class="row wrap">
+          <button class="btn ghost sm" id="qnew">Nieuwe quiz</button>
+          <button class="btn ghost sm" id="qren">Naam wijzigen</button>
+          <button class="btn ghost sm" id="qcopy">Kopiëren</button>
+          <button class="btn ghost sm danger" id="qdel">Quiz verwijderen</button>
+        </div>` : '<p class="muted small">Wil je meerdere quizzen opslaan? Voer dan het laatste stuk van <b>setup.sql</b> uit in Supabase.</p>'}
+      </section>
+      <header class="abar"><h1 class="title">${multi ? esc(quizName()) : 'Vragen'} (${list.length})</h1>
         <div class="row wrap">
           <button class="btn" id="new">Nieuwe vraag</button>
           <button class="btn" id="wiz">Import-wizard</button>
@@ -88,10 +112,46 @@
       ${list.length ? '' : '<p class="muted">Nog geen vragen. Zolang de lijst leeg is, speelt het tv-scherm met voorbeeldvragen.</p>'}
     </main>`;
     $('#new').onclick = () => { editing = blankQ(); renderForm(); };
+    if (multi) {
+      $('#qsel').onchange = e => { quizId = e.target.value; localStorage.setItem('kq_admin_quiz', quizId); loadList(); };
+      $('#qnew').onclick = async () => {
+        const name = (prompt('Naam van de nieuwe quiz:', 'Nieuwe quiz') || '').trim().slice(0, 60);
+        if (!name) return;
+        const { data, error } = await sb.from('quizzes').insert({ name }).select();
+        if (error) return renderList('Aanmaken mislukt: ' + error.message);
+        quizId = data[0].id; loadList();
+      };
+      $('#qren').onclick = async () => {
+        const name = (prompt('Nieuwe naam:', quizName()) || '').trim().slice(0, 60);
+        if (!name) return;
+        const { error } = await sb.from('quizzes').update({ name }).eq('id', quizId);
+        if (error) return renderList('Hernoemen mislukt: ' + error.message);
+        loadList();
+      };
+      $('#qcopy').onclick = async () => {
+        const name = (prompt('Naam van de kopie:', quizName() + ' (kopie)') || '').trim().slice(0, 60);
+        if (!name) return;
+        const { data, error } = await sb.from('quizzes').insert({ name }).select();
+        if (error) return renderList('Kopiëren mislukt: ' + error.message);
+        const nid = data[0].id;
+        if (list.length) {
+          const rows = list.map((q, i) => ({ ...toRow(normQuestion(q)), position: i, quiz_id: nid }));
+          const r = await sb.from('questions').insert(rows);
+          if (r.error) return renderList('Vragen kopiëren mislukt: ' + r.error.message);
+        }
+        quizId = nid; loadList();
+      };
+      $('#qdel').onclick = async () => {
+        if (!confirm(`Quiz "${quizName()}" met ${list.length} vragen verwijderen?\n\nDit kan niet ongedaan worden gemaakt.`)) return;
+        const { error } = await sb.from('quizzes').delete().eq('id', quizId);
+        if (error) return renderList('Verwijderen mislukt: ' + error.message);
+        quizId = null; localStorage.removeItem('kq_admin_quiz'); loadList();
+      };
+    }
     $('#packs').onclick = renderPacks;
     $('#delall') && ($('#delall').onclick = renderDeleteAll);
     $('#wiz').onclick = () => KQWizard.open(app, {
-      startPos: list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0,
+      startPos: list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0, quizId: multi ? quizId : null,
       onDone: () => loadList(), onCancel: () => renderList()
     });
     $('#demo') && ($('#demo').onclick = () => insertMany(DEMO));
@@ -127,6 +187,10 @@
         ${own ? ans.map((a, i) => `<div class="ansrow"><span class="shape" style="background:${SHAPES[i].color}">${shapeSvg(i, 22)}</span>
           <input name="a${i}" maxlength="60" value="${esc(a)}" placeholder="Keuze ${i + 1}${i > 1 ? ' (optioneel)' : ''}" aria-label="Keuze ${i + 1}"></div>`).join('') : ''}
         <p class="muted small">Geen goed of fout en geen punten: de uitslag verschijnt als grafiek.</p></fieldset>`;
+    } else if (q.type === 'buzzer') {
+      specific = `<fieldset><legend>Goede antwoord</legend>
+        <input name="buzans" maxlength="80" value="${esc(q.correct[0] ?? '')}" placeholder="Bijv. Jingle Bells">
+        <p class="muted small">Wie het eerst drukt, zegt het antwoord hardop. Jij ziet het goede antwoord op je afstandsbediening en keurt goed of fout. De tijd is hoe lang er gedrukt mag worden.</p></fieldset>`;
     } else if (q.type === 'truefalse') {
       const c = Number(q.correct[0] ?? 0);
       specific = `<fieldset><legend>Wat is goed?</legend>
@@ -190,6 +254,7 @@
       if (t === 'truefalse') { editing.answers = ['Waar', 'Niet waar']; editing.correct = [0]; }
       if (t === 'slider') { editing.correct = []; }
       if (t === 'type') { editing.correct = []; }
+      if (t === 'buzzer') { editing.answers = []; editing.correct = []; editing.time_limit = 30; }
       if (t === 'poll') { editing.answers = []; editing.correct = []; editing.effect = 'players'; editing.points = 'none'; }
       renderForm();
     };
@@ -228,6 +293,9 @@
       q.answers = kept.map(x => x.a);
       q.correct = kept.map((x, i) => x.c ? i : -1).filter(i => i >= 0);
       q._raw = raw;
+    } else if (q.type === 'buzzer') {
+      const v = f.buzans.value.trim();
+      q.answers = []; q.correct = v ? [v] : [];
     } else if (q.type === 'truefalse') {
       delete q._raw;
       q.answers = ['Waar', 'Niet waar'];
@@ -257,6 +325,7 @@
       if (!q.correct.length) return 'Vul het goede antwoord in.';
       if (q.correct[0] < q.slider_min || q.correct[0] > q.slider_max) return 'Het goede antwoord moet tussen minimum en maximum liggen.';
     }
+    if (q.type === 'buzzer' && !q.correct.length) return 'Vul het goede antwoord in.';
     if (q.type === 'type' && !q.correct.length) return 'Vul minimaal één goed antwoord in.';
     if (q.type === 'poll' && q.effect !== 'players' && q.answers.length < 2) return 'Vul minimaal 2 keuzes in.';
     return '';
@@ -287,7 +356,7 @@
     const row = toRow(q);
     let res;
     if (q.id) res = await sb.from('questions').update(row).eq('id', q.id);
-    else res = await sb.from('questions').insert({ ...row, position: list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0 });
+    else res = await sb.from('questions').insert({ ...withQuiz(row), position: list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0 });
     busy = false;
     if (res.error) return renderForm('Opslaan mislukt: ' + res.error.message);
     await loadList();
@@ -314,7 +383,7 @@
 
   async function insertMany(items) {
     const base = list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0;
-    const rows = items.map((q, i) => ({ ...toRow(normQuestion(q)), position: base + i }));
+    const rows = items.map((q, i) => ({ ...withQuiz(toRow(normQuestion(q))), position: base + i }));
     const { error } = await sb.from('questions').insert(rows);
     if (error) return renderList('Toevoegen mislukt: ' + error.message);
     loadList();
@@ -325,7 +394,7 @@
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'kerstquiz-vragen.json';
+    a.download = (multi ? quizName() : 'kerstquiz-vragen').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() + '.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }

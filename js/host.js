@@ -9,6 +9,10 @@
   if (!resumeOffer) S = blank();
 
   let ch = null, tick = null, introT = null, online = new Set(), connState = 'uit', qInfo = null, lastTickSec = null;
+  let quizList = [], tvQuiz = localStorage.getItem('kq_tv_quiz') || null;
+  let rkey = localStorage.getItem('kq_rkey');
+  if (!rkey) { rkey = KQ.uid().replace(/-/g, '').slice(0, 16); localStorage.setItem('kq_rkey', rkey); }
+  let rch = null, remoteOn = false, rT = null;
 
   function blank() {
     return { pin: null, phase: 'setup', players: {}, qi: -1, questions: [], demo: false,
@@ -20,6 +24,13 @@
   }
   function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { } }
   const cur = () => S.questions[S.qi];
+  const isBuzz = () => S.phase === 'question' && cur()?.type === 'buzzer' && S.buzz;
+  // resterende tijd in ms, ook als de klok stilstaat (pauze of buzzer-beurt)
+  function remMs() {
+    if (S.buzz && S.buzz.turn) return S.buzz.rem;
+    if (S.paused && S.phase === 'question') return S.pauseRem || 0;
+    return Math.max(0, S.qStart + S.qDur - Date.now());
+  }
   const players = () => Object.values(S.players);
 
   // ---------- Home Assistant ----------
@@ -39,10 +50,12 @@
     ch = sb.channel('kq-' + S.pin, { config: { broadcast: { self: false }, presence: { key: 'host' } } });
     ch.on('broadcast', { event: 'join' }, ({ payload }) => onJoin(payload))
       .on('broadcast', { event: 'answer' }, ({ payload }) => onAnswer(payload))
+      .on('broadcast', { event: 'buzz' }, ({ payload }) => onBuzz(payload))
       .on('broadcast', { event: 'sync' }, () => sendState())
       .on('presence', { event: 'sync' }, () => {
         online = new Set(Object.keys(ch.presenceState()));
         updateLive();
+        sendRemote();
       })
       .subscribe(status => {
         connState = status === 'SUBSCRIBED' ? 'verbonden' : status.toLowerCase();
@@ -62,13 +75,14 @@
       time_limit: q.time_limit, points: q.points, round: q.round || '', media_type: q.media_type || (q.video_url ? 'video' : null), effect: q.effect || null };
   }
   function sendState() {
-    const st = { phase: S.phase, pin: S.pin, qi: S.qi, total: S.questions.length,
+    const st = { phase: S.phase, pin: S.pin, qi: S.qi, total: S.questions.length, paused: !!S.paused,
       players: players().map(p => ({ id: p.id, name: p.name, score: p.score })) };
     if (S.phase === 'video' || S.phase === 'suspense') { st.q = publicQ(cur()); }
     if (S.phase === 'intro' || S.phase === 'question') {
       st.q = publicQ(cur());
-      st.remaining = S.phase === 'question' ? Math.max(0, S.qStart + S.qDur - Date.now()) : cur().time_limit * 1000;
+      st.remaining = S.phase === 'question' ? remMs() : cur().time_limit * 1000;
       st.answered = Object.keys(S.answers);
+      if (isBuzz()) st.buzz = { order: S.buzz.order, out: S.buzz.out, turn: S.buzz.turn };
     }
     if (S.phase === 'reveal' || S.phase === 'scoreboard') {
       st.q = publicQ(cur());
@@ -77,6 +91,7 @@
     }
     if (S.phase !== 'lobby') st.ranks = ranks();
     send('state', st);
+    sendRemote();
   }
 
   function onJoin({ id, name, avatar } = {}) {
@@ -111,7 +126,7 @@
   }
 
   function onAnswer({ id, qi, value } = {}) {
-    if (S.phase !== 'question' || qi !== S.qi || !S.players[id]) return;
+    if (S.phase !== 'question' || qi !== S.qi || !S.players[id] || S.paused || cur().type === 'buzzer') return;
     if (!S.answers[id]) {
       S.answers[id] = { value, t: Date.now() - S.qStart };
       save();
@@ -125,8 +140,21 @@
   }
 
   // ---------- Spelverloop ----------
+  async function loadQuizzes() {
+    const qz = await sb.from('quizzes').select('id,name').order('created_at');
+    if (qz.error) { quizList = []; return; }
+    const cnt = await sb.from('questions').select('quiz_id');
+    const c = {};
+    (cnt.data || []).forEach(r => { c[r.quiz_id] = (c[r.quiz_id] || 0) + 1; });
+    quizList = (qz.data || []).map(z => ({ id: z.id, name: z.name, n: c[z.id] || 0 }));
+    if (!quizList.find(z => z.id === tvQuiz)) tvQuiz = (quizList.find(z => z.n) || quizList[0] || {}).id || null;
+    if (tvQuiz) localStorage.setItem('kq_tv_quiz', tvQuiz);
+  }
+  const quizName = () => (quizList.find(z => z.id === tvQuiz) || {}).name || '';
   async function loadQuestions() {
-    const { data, error } = await sb.from('questions').select('*').order('position').order('created_at');
+    let qb = sb.from('questions').select('*');
+    if (quizList.length && tvQuiz) qb = qb.eq('quiz_id', tvQuiz);
+    const { data, error } = await qb.order('position').order('created_at');
     if (error) return { list: DEMO, demo: true, err: error.message };
     if (!data || !data.length) return { list: DEMO, demo: true };
     return { list: data, demo: false };
@@ -136,6 +164,7 @@
     S = blank();
     S.questions = qInfo.list.map(normQuestion);
     S.demo = qInfo.demo;
+    S.quizName = qInfo.demo ? '' : quizName();
     S.pin = String(Math.floor(100000 + Math.random() * 900000));
     S.phase = 'lobby';
     save();
@@ -143,6 +172,7 @@
     connect();
     render();
     Sound.lobby();
+    soundHint();
     ha('lobby', { pin: S.pin });
     setTimeout(() => preloadVideo(0), 1500);
   }
@@ -153,6 +183,8 @@
     if (S.qi >= S.questions.length) return podium();
     S.answers = {};
     S.results = null;
+    S.buzz = null;
+    S.paused = false;
     ha('question', { number: S.qi + 1, total: S.questions.length });
     if (ytId(cur().video_url) || cur().media_url) return startVideo();
     startIntro();
@@ -352,6 +384,7 @@
     S.phase = 'question';
     S.qStart = Date.now();
     S.qDur = cur().time_limit * 1000;
+    S.buzz = cur().type === 'buzzer' ? { order: [], out: [], turn: null, rem: 0, winner: null } : null;
     save();
     render();
     sendState();
@@ -377,6 +410,174 @@
       if (rem <= 0) reveal();
     }, 200);
   }
+
+  // ---------- Buzzer: wie het eerst drukt, antwoordt hardop ----------
+  function onBuzz({ id, qi } = {}) {
+    if (!isBuzz() || qi !== S.qi || !S.players[id] || S.paused) return;
+    send('got', { id, qi });
+    const b = S.buzz;
+    if (b.order.includes(id)) return;
+    if (S.qStart + S.qDur - Date.now() <= 0 && !b.turn) return;
+    b.order.push(id);
+    S.answers[id] = { value: 'buzz', t: Date.now() - S.qStart };
+    if (!b.turn) giveTurn(id); else Sound.ping();
+    save(); render(); sendState();
+  }
+  function giveTurn(id, keepRem) {
+    const b = S.buzz;
+    if (!keepRem) b.rem = Math.max(0, S.qStart + S.qDur - Date.now());
+    b.turn = id;
+    clearInterval(tick);
+    Sound.stopClock(); Sound.stopLoop();
+    document.body.classList.remove('hurry');
+    Sound.sting();
+    ha('buzz', { name: S.players[id]?.name || '' });
+  }
+  function judge(ok) {
+    if (!isBuzz() || !S.buzz.turn) return;
+    const b = S.buzz, id = b.turn;
+    if (ok) { b.winner = id; b.turn = null; return reveal(); }
+    b.out.push(id);
+    b.turn = null;
+    Sound.wrong();
+    const next = b.order.find(x => !b.out.includes(x));
+    const left = players().filter(p => !b.out.includes(p.id));
+    if (next) giveTurn(next, true);
+    else if (!left.length || b.rem <= 0) return reveal();
+    else if (!S.paused) { S.qStart = Date.now() - (S.qDur - b.rem); startTick(); Sound.question(); }
+    else S.pauseRem = b.rem;
+    save(); render(); sendState();
+  }
+
+  // ---------- Pauze en overslaan (ook via de afstandsbediening) ----------
+  function pauseMedia() {
+    clearTimeout(videoT);
+    if (mediaEl) { try { mediaEl.pause(); } catch (e) { } }
+    else if (yt.player && yt.mode === 'play') { try { yt.player.pauseVideo(); } catch (e) { } }
+  }
+  function resumeMedia() {
+    clearTimeout(videoT);
+    videoT = setTimeout(videoDone, 600000);
+    if (mediaEl) mediaEl.play().catch(() => {});
+    else if (yt.player && yt.mode === 'play') { try { yt.player.playVideo(); } catch (e) { } }
+  }
+  function togglePause() {
+    if (!['lobby', 'video', 'intro', 'question', 'reveal', 'scoreboard'].includes(S.phase)) return;
+    const frozen = S.buzz && S.buzz.turn;
+    if (!S.paused) {
+      S.paused = true;
+      if (S.phase === 'question' && !frozen) { S.pauseRem = Math.max(0, S.qStart + S.qDur - Date.now()); clearInterval(tick); Sound.stopClock(); document.body.classList.remove('hurry'); }
+      if (S.phase === 'intro') clearTimeout(introT);
+      if (S.phase === 'video') pauseMedia();
+      Sound.stopLoop();
+    } else {
+      S.paused = false;
+      if (S.phase === 'question' && !frozen) { S.qStart = Date.now() - (S.qDur - (S.pauseRem || 0)); startTick(); Sound.question(); }
+      if (S.phase === 'intro') { clearTimeout(introT); introT = setTimeout(beginAnswering, 1500); }
+      if (S.phase === 'video') resumeMedia();
+      if (S.phase === 'lobby') Sound.lobby();
+    }
+    save(); showPause(); sendState();
+  }
+  function showPause() {
+    let ov = document.getElementById('pauseov');
+    const on = S.paused && !resumeOffer;
+    if (on && !ov) {
+      ov = document.createElement('div');
+      ov.id = 'pauseov'; ov.className = 'pauseov';
+      ov.innerHTML = '<div><b>Pauze</b><span>Even wachten op de quizmaster…</span></div>';
+      ov.onclick = togglePause;
+      document.body.appendChild(ov);
+    } else if (!on && ov) ov.remove();
+  }
+  function skip() {
+    if (['setup', 'lobby', 'podium'].includes(S.phase)) return;
+    stopRunning();
+    S.paused = false; S.buzz = null; showPause();
+    Sound.stopLoop();
+    nextQuestion();
+  }
+  function toggleMusic() {
+    const off = !Sound.isMusicOff();
+    Sound.setMusicOff(off);
+    if (!off && !S.paused) {
+      if (S.phase === 'lobby') Sound.lobby();
+      if (S.phase === 'question' && !(S.buzz && S.buzz.turn)) Sound.question();
+    }
+    sendRemote();
+  }
+  function toggleMute() {
+    Sound.setMuted(!Sound.isMuted());
+    const m = $('#mute'); if (m) m.innerHTML = Sound.isMuted() ? icons.mute : icons.sound;
+    sendRemote();
+  }
+
+  // ---------- Afstandsbediening (eigen kanaal, los van de PIN) ----------
+  function remoteUrl() { return new URL('remote.html?k=' + rkey, location.href).href; }
+  function connectRemote() {
+    rch = sb.channel('kq-r-' + rkey, { config: { broadcast: { self: false }, presence: { key: 'tv' } } });
+    rch.on('broadcast', { event: 'cmd' }, ({ payload }) => onCmd(payload || {}))
+      .on('broadcast', { event: 'rsync' }, () => sendRemote())
+      .on('presence', { event: 'sync' }, () => {
+        remoteOn = Object.keys(rch.presenceState()).some(k => k !== 'tv');
+        updateLive();
+      })
+      .subscribe(status => { if (status === 'SUBSCRIBED') { rch.track({ role: 'tv' }); sendRemote(); } });
+  }
+  function answerText(q) {
+    if (!q) return '';
+    if (q.type === 'quiz' || q.type === 'truefalse') return q.correct.map(i => q.answers[Number(i)]).filter(Boolean).join(' / ');
+    if (q.type === 'slider') return String(q.correct[0] ?? '') + (q.margin ? ` (±${q.margin})` : '');
+    if (q.type === 'poll') return 'Familie-poll, geen goed antwoord';
+    return (q.correct || []).join(' / ');
+  }
+  function sendRemote() {
+    if (!rch) return;
+    clearTimeout(rT);
+    rT = setTimeout(() => {
+      const q = S.qi >= 0 && !['setup', 'lobby', 'podium'].includes(S.phase) ? cur() : null;
+      const name = id => S.players[id]?.name || '?';
+      rch.send({ type: 'broadcast', event: 'rstate', payload: {
+        phase: resumeOffer ? 'setup' : S.phase, paused: !!S.paused, muted: Sound.isMuted(), musicOff: Sound.isMusicOff(),
+        pin: S.pin, qi: S.qi, total: S.questions.length, quizName: S.quizName || '',
+        quizzes: S.phase === 'setup' || resumeOffer ? quizList : null, quiz: tvQuiz,
+        players: players().map(p => ({ name: p.name, score: p.score || 0, online: online.has(p.id), answered: !!S.answers[p.id] })),
+        q: q ? { type: q.type, text: q.text, round: q.round || '', answer: answerText(q), image_url: q.image_url || null } : null,
+        remaining: S.phase === 'question' ? remMs() : null, running: S.phase === 'question' && !S.paused && !(S.buzz && S.buzz.turn),
+        buzz: isBuzz() ? { turn: S.buzz.turn ? name(S.buzz.turn) : null, queue: S.buzz.order.filter(x => x !== S.buzz.turn && !S.buzz.out.includes(x)).map(name), out: S.buzz.out.map(name) } : null,
+        ranks: S.phase === 'scoreboard' || S.phase === 'reveal' || S.phase === 'podium' ? ranks().slice(0, 8).map(r => ({ name: r.name, score: r.score, last: r.last })) : null
+      } });
+    }, 60);
+  }
+  async function onCmd({ a, quiz }) {
+    if (a === 'choose' || a === 'start') {
+      if (S.phase !== 'setup' && !resumeOffer) return;
+      if (quiz && quizList.find(z => z.id === quiz)) { tvQuiz = quiz; localStorage.setItem('kq_tv_quiz', quiz); }
+      qInfo = await loadQuestions();
+      if (a === 'start') { resumeOffer = false; startGame(); } else render();
+      return;
+    }
+    const acts = { primary, skip, pause: togglePause, mute: toggleMute, music: toggleMusic,
+      ok: () => judge(true), wrong: () => judge(false), reveal: () => { if (S.phase === 'question') reveal(); },
+      podium: () => { if (S.phase !== 'setup' && S.phase !== 'lobby' && S.phase !== 'podium') { stopRunning(); S.paused = false; showPause(); podium(); } },
+      end: () => { if (S.phase !== 'setup') newGame(); } };
+    if (acts[a]) acts[a]();
+    sendRemote();
+  }
+
+  // Zonder klik op de tv mag de browser geen geluid afspelen
+  function soundHint() {
+    if (navigator.userActivation?.hasBeenActive || document.getElementById('soundhint')) return;
+    const d = document.createElement('button');
+    d.id = 'soundhint'; d.className = 'soundhint';
+    d.textContent = 'Klik één keer op de tv om het geluid aan te zetten';
+    document.body.appendChild(d);
+  }
+  document.addEventListener('pointerdown', () => {
+    const h = document.getElementById('soundhint');
+    Sound.init();
+    if (h) { h.remove(); if (S.phase === 'lobby' && !S.paused) Sound.lobby(); if (S.phase === 'question' && !S.paused && !(S.buzz && S.buzz.turn)) Sound.question(); }
+  }, true);
 
   function evaluate(q, a) {
     if (!a) return { correct: false, factor: 0 };
@@ -404,6 +605,36 @@
     const q = cur();
     const res = {};
     let nCorrect = 0, nAns = 0;
+    if (q.type === 'buzzer') {
+      const b = S.buzz || { order: [], out: [], winner: null };
+      for (const p of players()) {
+        const won = b.winner === p.id, wrong = b.out.includes(p.id);
+        let pts = 0, bonus = 0;
+        if (won) {
+          nCorrect++;
+          p.streak = (p.streak || 0) + 1;
+          if (q.points !== 'none') {
+            pts = 1000 * (q.points === 'double' ? 2 : 1);
+            bonus = p.streak >= 2 ? Math.min((p.streak - 1) * 100, 500) : 0;
+          }
+        } else if (wrong) p.streak = 0;
+        if (won || wrong) nAns++;
+        p.last = pts + bonus;
+        p.score = (p.score || 0) + pts + bonus;
+        res[p.id] = { answered: won || wrong, correct: won, points: pts, bonus, streak: p.streak || 0, value: null, buzzed: b.order.includes(p.id), wrong };
+      }
+      S.results = res;
+      S.phase = 'reveal';
+      S.paused = false; showPause();
+      save();
+      Sound.stopLoop();
+      if (b.winner) { Sound.correct(); setTimeout(() => Sound.wow(), 400); } else Sound.reveal();
+      preloadVideo(S.qi + 1);
+      render();
+      sendState();
+      ha('reveal', { number: S.qi + 1, correct: nCorrect, answered: nAns, players: players().length, correct_ratio: Math.round(nCorrect / (players().length || 1) * 100) / 100 });
+      return;
+    }
     for (const p of players()) {
       const a = S.answers[p.id];
       if (q.type === 'poll') {
@@ -473,6 +704,7 @@
   }
 
   function primary() {
+    if (S.paused) return togglePause();
     if (S.phase === 'lobby' && players().length) { Sound.hohoho(); nextQuestion(); }
     else if (S.phase === 'question') reveal();
     else if (S.phase === 'video') videoDone();
@@ -524,6 +756,7 @@
     mute: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6M21 9l-5 6"/></svg>',
     stop: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
     full: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+    remote: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5"/><circle cx="12" cy="8" r="2"/><path d="M10 13h4M10 16.5h4"/></svg>',
     check: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>'
   };
 
@@ -540,6 +773,7 @@
       <div class="tvleft">${left}</div>
       <div class="tvright">
         <span class="live" id="live"></span>
+        <button class="icon" id="rqr" aria-label="Afstandsbediening koppelen" title="Afstandsbediening">${icons.remote}</button>
         <button class="icon" id="mute" aria-label="Geluid aan/uit">${Sound.isMuted() ? icons.mute : icons.sound}</button>
         <button class="icon" id="full" aria-label="Volledig scherm">${icons.full}</button>
         <button class="icon stopbtn" id="stopgame" aria-label="Spel stoppen" title="Spel stoppen">${icons.stop}</button>
@@ -550,7 +784,7 @@
     if (el) {
       const n = players().length;
       const on = players().filter(p => online.has(p.id)).length;
-      el.innerHTML = `<i class="dot ${connState === 'verbonden' ? 'ok' : 'bad'}"></i>${connState === 'verbonden' ? `${on}/${n} online` : esc(connState)} · PIN ${esc(S.pin || '')}`;
+      el.innerHTML = `<i class="dot ${connState === 'verbonden' ? 'ok' : 'bad'}"></i>${connState === 'verbonden' ? `${on}/${n} online` : esc(connState)} · PIN ${esc(S.pin || '')}${remoteOn ? ' · afstandsbediening' : ''}`;
     }
     const a = $('#answered');
     if (a && a.textContent !== String(Object.keys(S.answers).length)) {
@@ -561,26 +795,33 @@
   }
   function bindCommon() {
     const m = $('#mute');
-    if (m) m.onclick = () => { Sound.setMuted(!Sound.isMuted()); m.innerHTML = Sound.isMuted() ? icons.mute : icons.sound; };
+    if (m) m.onclick = toggleMute;
+    const rq = $('#rqr');
+    if (rq) rq.onclick = openRemoteQr;
     const f = $('#full');
     const sg = $('#stopgame');
     if (sg) sg.onclick = openStopMenu;
     if (f) f.onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
-    $$('[data-act]').forEach(b => b.onclick = () => ({ primary, reveal, podium, newGame })[b.dataset.act]());
+    $$('[data-act]').forEach(b => b.onclick = () => ({ primary, reveal, podium, newGame, skip, judgeOk: () => judge(true), judgeNo: () => judge(false) })[b.dataset.act]());
     updateLive();
   }
 
   function render() {
-    document.body.className = 'tv phase-' + S.phase;
+    const ph = resumeOffer ? 'setup' : S.phase;
+    document.body.className = 'tv phase-' + ph;
     if (S.phase !== 'question') document.body.classList.remove('hurry');
     const r = { setup: renderSetup, lobby: renderLobby, intro: renderIntro, question: renderQuestion, video: renderVideo,
-      suspense: renderSuspense, reveal: renderReveal, scoreboard: renderScoreboard, podium: renderPodium }[S.phase];
+      suspense: renderSuspense, reveal: renderReveal, scoreboard: renderScoreboard, podium: renderPodium }[ph];
     r();
+    showPause();
+    sendRemote();
   }
 
   async function renderSetup() {
     app.innerHTML = `<main class="setup"><h1 class="title">Kerstquiz</h1><p class="muted">Vragen laden…</p></main>`;
-    [qInfo] = await Promise.all([loadQuestions(), loadTracks()]);
+    await Promise.all([loadQuizzes(), loadTracks()]);
+    qInfo = await loadQuestions();
+    if (S.phase !== 'setup' && !resumeOffer) return render();
     const haUrl = localStorage.getItem('kq_ha_url') || '';
     const haTok = localStorage.getItem('kq_ha_token') || '';
     app.innerHTML = `<main class="setup">
@@ -592,10 +833,17 @@
       </section>` : ''}
       <section class="card">
         <h2>Vragen</h2>
+        ${quizList.length > 1 ? `<label>Welke quiz spelen we?<select id="quizsel">${quizList.map(z => `<option value="${esc(z.id)}" ${z.id === tvQuiz ? 'selected' : ''}>${esc(z.name)} (${z.n} vragen)</option>`).join('')}</select></label>` : quizList.length ? `<p class="muted">Quiz: <b>${esc(quizList[0].name)}</b></p>` : ''}
         <p>${qInfo.demo ? `Nog geen eigen vragen gevonden. Je speelt met <b>${DEMO.length} voorbeeldvragen</b>.` : `<b>${qInfo.list.length} vragen</b> klaar.`}</p>
         ${qInfo.err ? `<p class="warn">Database niet bereikbaar: ${esc(qInfo.err)}. Heb je setup.sql al uitgevoerd?</p>` : ''}
         <p class="muted small">Muziek: ${musicInfo.length ? 'eigen uploads (' + musicInfo.join(', ') + ')' : 'standaard kerstmuziek'}</p>
         <a class="link" href="admin.html">Vragen en muziek beheren</a>
+      </section>
+      <section class="card remotecard">
+        <div class="rqr">${qrSvg(remoteUrl())}</div>
+        <div><h2>Afstandsbediening</h2>
+          <p class="muted small">Scan dit met <b>je eigen</b> telefoon (niet met die van de spelers). Daarmee start, pauzeer en bedien je de quiz vanaf de bank, en zie je de goede antwoorden. Eén keer scannen is genoeg, daarna kun je de pagina bewaren.</p>
+          <p class="small" id="rstat">${remoteOn ? 'Afstandsbediening verbonden.' : ''}</p></div>
       </section>
       <details class="card">
         <summary>Home Assistant (optioneel)</summary>
@@ -607,6 +855,9 @@
       <button class="btn big" id="start">Start nieuw spel</button>
     </main>`;
     $('#start').onclick = () => { resumeOffer = false; startGame(); };
+    const qs = $('#quizsel');
+    if (qs) qs.onchange = async () => { tvQuiz = qs.value; localStorage.setItem('kq_tv_quiz', tvQuiz); render(); };
+    sendRemote();
     $('#hasave').onclick = async () => {
       localStorage.setItem('kq_ha_url', $('#haurl').value.trim());
       localStorage.setItem('kq_ha_token', $('#hatok').value.trim());
@@ -617,6 +868,7 @@
     if (resumeOffer) {
       $('#resume').onclick = () => {
         resumeOffer = false;
+        S.paused = false;
         if (S.phase === 'video' || S.phase === 'intro' || S.phase === 'question') { S.phase = 'question'; reveal(); }
         if (S.phase === 'suspense') S.phase = 'reveal';
         connect(); render(); if (S.phase === 'lobby') Sound.lobby();
@@ -658,7 +910,7 @@
 
   function qHeader() {
     const q = cur();
-    return `${q.round ? esc(q.round) + ' · ' : ''}Vraag ${S.qi + 1} van ${S.questions.length}${q.points === 'double' ? ' · <b class="gold">Dubbele punten</b>' : ''}${q.points === 'none' && q.type !== 'poll' ? ' · Oefenvraag' : ''}${q.type === 'poll' ? ' · <b class="gold">Familie-poll</b>' : ''}`;
+    return `${q.round ? esc(q.round) + ' · ' : ''}Vraag ${S.qi + 1} van ${S.questions.length}${q.points === 'double' ? ' · <b class="gold">Dubbele punten</b>' : ''}${q.points === 'none' && q.type !== 'poll' ? ' · Oefenvraag' : ''}${q.type === 'poll' ? ' · <b class="gold">Familie-poll</b>' : ''}${q.type === 'buzzer' ? ' · <b class="gold">Buzzer-vraag</b>' : ''}`;
   }
 
   function renderIntro() {
@@ -711,23 +963,31 @@
   function renderQuestion() {
     const q = cur();
     let body;
-    if (q.type === 'poll' && q.effect === 'players') body = `<div class="pollnames">${(q.pollIds || []).map((id, i) => `<div class="pollname">${av(id, 'md')}<span>${esc(q.answers[i])}</span></div>`).join('')}</div><p class="hint">Stem op je telefoon! Er zijn geen punten te verdienen.</p>`;
+    const bz = q.type === 'buzzer' && S.buzz;
+    if (bz) {
+      const b = S.buzz, waiting = b.order.filter(x => x !== b.turn && !b.out.includes(x));
+      body = `<div class="buzzarea">
+        ${b.turn ? `<div class="buzzturn">${av(b.turn, 'big')}<div><b>${esc(S.players[b.turn]?.name || '?')}</b><span>mag antwoorden!</span></div></div>`
+          : `<p class="hint buzzhint">${b.out.length ? 'Fout! Wie weet het wel? ' : ''}Druk op de buzzer op je telefoon!</p>`}
+        ${waiting.length || b.out.length ? `<div class="buzzq">${waiting.map((id, k) => `<span class="wchip on">${av(id, 'sm')}${esc(S.players[id]?.name || '')}&nbsp;<b>#${k + 2}</b></span>`).join('')}${b.out.map(id => `<span class="wchip out">${av(id, 'sm')}${esc(S.players[id]?.name || '')}</span>`).join('')}</div>` : ''}
+      </div>`;
+    } else if (q.type === 'poll' && q.effect === 'players') body = `<div class="pollnames">${(q.pollIds || []).map((id, i) => `<div class="pollname">${av(id, 'md')}<span>${esc(q.answers[i])}</span></div>`).join('')}</div><p class="hint">Stem op je telefoon! Er zijn geen punten te verdienen.</p>`;
     else if (q.type === 'poll') body = tiles(q, 'question') + '<p class="hint small">Familie-poll: geen goed of fout, geen punten.</p>';
     else if (q.type === 'quiz' || q.type === 'truefalse') body = tiles(q, 'question');
     else if (q.type === 'slider') body = `<p class="hint">Kies een getal tussen <b>${q.slider_min}</b> en <b>${q.slider_max}</b> op je telefoon</p>`;
     else body = `<p class="hint">Typ je antwoord op je telefoon</p>`;
-    const rem = Math.max(0, Math.ceil((S.qStart + S.qDur - Date.now()) / 1000));
+    const rem = Math.ceil(remMs() / 1000);
     app.innerHTML = `<main class="screen question">
       ${topbar(qHeader())}
       <h1 class="qtext">${esc(q.text)}</h1>
       <div class="qmid">
-        <div class="timer" id="timer"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44"/><circle class="ring" cx="50" cy="50" r="44" style="stroke-dashoffset:${276.5 * (1 - Math.max(0, S.qStart + S.qDur - Date.now()) / S.qDur)}"/></svg><b>${rem}</b></div>
+        <div class="timer" id="timer"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44"/><circle class="ring" cx="50" cy="50" r="44" style="stroke-dashoffset:${276.5 * (1 - remMs() / S.qDur)}"/></svg><b>${rem}</b></div>
         ${q.image_url && q.effect === 'pixel' ? `<canvas class="qimg pixel" id="pix" aria-label="Wazige foto die langzaam scherper wordt"></canvas>` : q.image_url ? `<img class="qimg" src="${esc(q.image_url)}" alt="">` : (ytId(q.video_url) || q.media_url) ? `<img class="qimg" src="img/pack/noten.svg" alt="">` : '<div class="qimg empty"></div>'}
         <div class="answered"><span id="answered">${Object.keys(S.answers).length}</span><small>antwoorden</small></div>
       </div>
       ${body}
       <footer class="tvfoot"><div class="who">${players().map(p => `<span class="wchip ${S.answers[p.id] ? 'on' : ''}" data-who="${esc(p.id)}">${av(p.id, 'sm')}${esc(p.name)}</span>`).join('')}</div>
-        <button class="btn ghost" data-act="reveal">Tijd stoppen</button></footer>
+        ${bz && S.buzz.turn ? '<span class="row"><button class="btn good" data-act="judgeOk">Goed (G)</button><button class="btn bad" data-act="judgeNo">Fout (F)</button></span>' : `<button class="btn ghost" data-act="reveal">${bz ? 'Niemand weet het' : 'Tijd stoppen'}</button>`}</footer>
     </main>`;
     bindCommon();
     if (q.image_url && q.effect === 'pixel') startPixel(q.image_url);
@@ -770,7 +1030,13 @@
     const res = S.results || {};
     const vals = Object.entries(res).filter(([, r]) => r.answered);
     let body = '';
-    if (q.type === 'poll') {
+    if (q.type === 'buzzer') {
+      const win = Object.keys(res).find(id => res[id].correct);
+      const wrong = Object.keys(res).filter(id => res[id].wrong);
+      body = `<p class="bignum">Goed antwoord: <b>${esc(q.correct[0] || '')}</b></p>
+        ${win ? `<div class="buzzturn win">${av(win, 'big')}<div><b>${esc(S.players[win]?.name || '')}</b><span>had het goed! +${res[win].points + res[win].bonus}</span></div></div>` : '<p class="pollwin">Niemand had het goed…</p>'}
+        ${wrong.length ? `<div class="buzzq">${wrong.map(id => `<span class="wchip out">${av(id, 'sm')}${esc(S.players[id]?.name || '')}</span>`).join('')}</div>` : ''}`;
+    } else if (q.type === 'poll') {
       const opts = q.answers.map((a, i) => ({ a, i, id: q.pollIds ? q.pollIds[i] : null, n: vals.filter(([, r]) => Number(r.value) === i).length }))
         .sort((x, y) => y.n - x.n);
       const max = Math.max(1, ...opts.map(o => o.n));
@@ -814,7 +1080,7 @@
       <h1 class="qtext small">${esc(q.text)}</h1>
       ${q.image_url && (q.effect === 'pixel' || (q.type !== 'quiz' && q.type !== 'truefalse')) ? `<img class="qimg sm" src="${esc(q.image_url)}" alt="">` : ''}
       ${body}
-      <footer class="tvfoot"><span class="count">${q.type === 'poll' ? `${vals.length} van ${players().length} gestemd` : `${nOk} van ${players().length} goed`}</span>
+      <footer class="tvfoot"><span class="count">${q.type === 'poll' ? `${vals.length} van ${players().length} gestemd` : q.type === 'buzzer' ? `${Object.values(res).filter(r => r.buzzed).length} keer gebuzzerd` : `${nOk} van ${players().length} goed`}</span>
         <button class="btn big" data-act="primary">Volgende</button></footer>
     </main>`;
     bindCommon();
@@ -911,6 +1177,19 @@
     bindCommon();
   }
 
+  function openRemoteQr() {
+    if ($('.modal')) return;
+    const m = document.createElement('div');
+    m.className = 'modal';
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    m.innerHTML = `<div class="card"><h2>Afstandsbediening</h2><div class="rqr big">${qrSvg(remoteUrl())}</div>
+      <p class="muted small">Scan met je eigen telefoon. Laat de spelers niet meekijken: je ziet daar de goede antwoorden.</p>
+      <button class="btn ghost" data-m="cancel">Sluiten</button></div>`;
+    document.body.appendChild(m);
+    const close = () => m.remove();
+    m.onclick = e => { if (e.target === m || e.target.dataset.m) close(); };
+  }
+
   function openStopMenu() {
     if ($('.modal')) return;
     const scores = S.phase !== 'lobby' && S.qi >= 0 && players().length;
@@ -939,7 +1218,10 @@
     m.querySelector('[data-m="cancel"]').focus();
   }
   function stopRunning() {
-    clearInterval(tick); clearTimeout(introT); clearTimeout(videoT);
+    clearInterval(tick); clearTimeout(introT); clearTimeout(videoT); clearInterval(videoPoll);
+    cancelAnimationFrame(pixRaf);
+    Sound.stopClock();
+    if (mediaEl) { try { mediaEl.pause(); } catch (e) { } mediaEl = null; }
     if (yt.player) { try { yt.player.pauseVideo(); yt.player.mute(); } catch (e) { } }
     yt.mode = 'idle'; yt.id = null;
     hideDock();
@@ -952,13 +1234,16 @@
     clearInterval(tick); clearTimeout(introT);
     Sound.stopLoop();
     if (ch) { send('state', { phase: 'ended', players: [] }); sb.removeChannel(ch); ch = null; }
-    S = blank(); save(); render();
+    S = blank(); save(); showPause(); render();
   }
 
   document.addEventListener('keydown', e => {
     if (e.target.matches('input, textarea, select, button, a, summary') || $('.modal')) return;
     if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); primary(); }
+    if (isBuzz() && S.buzz.turn && (e.key === 'g' || e.key === 'f')) judge(e.key === 'g');
+    if (e.key === 'p') togglePause();
   });
 
+  connectRemote();
   render();
 })();

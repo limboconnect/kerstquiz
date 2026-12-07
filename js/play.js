@@ -100,7 +100,7 @@
       lastKey = '';
       return;
     }
-    if (s.phase === 'question' && timerQi !== s.qi) { timerQi = s.qi; endsAt = Date.now() + (s.remaining || 0); }
+    if (s.phase === 'question') { timerQi = s.qi; endsAt = Date.now() + (s.remaining || 0); }
     render();
   }
 
@@ -113,11 +113,13 @@
   function render() {
     if (editing) return;
     const s = st;
-    const key = [s.phase, s.qi, answeredQi === s.qi].join('|');
+    const b = s.phase === 'question' && s.buzz;
+    const key = [s.phase, s.qi, answeredQi === s.qi, !!s.paused, b ? [b.turn === pid, b.order.indexOf(pid), b.out.includes(pid), !!b.turn].join(',') : ''].join('|');
     if (key === lastKey) { const el = $('#pscore'); if (el) el.textContent = me()?.score ?? 0; return; }
     lastKey = key;
     clearInterval(clock);
     document.body.className = 'phone';
+    if (s.paused) return screen(`<h1 class="ptitle huge">Pauze</h1><p class="muted">De quizmaster heeft het spel even stilgezet.</p>`, 'pcenter');
     const views = { lobby: vLobby, intro: vIntro, question: vQuestion, reveal: vReveal, scoreboard: vScore, podium: vPodium,
       video: vVideo, suspense: vSuspense };
     (views[s.phase] || vLobby)();
@@ -158,10 +160,45 @@
     navigator.vibrate?.([40, 120, 40, 120, 40]);
   }
 
-  function remainingSec() { return Math.max(0, Math.ceil((endsAt - Date.now()) / 1000)); }
+  function remainingSec() {
+    if (st?.paused || st?.buzz?.turn) return Math.max(0, Math.ceil((st.remaining || 0) / 1000));
+    return Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+  }
+
+  function vBuzz() {
+    const b = st.buzz || { order: [], out: [], turn: null };
+    const head = `<div class="pqhead"><span class="muted">Vraag ${st.qi + 1}/${st.total}</span><span class="ptimer" id="pt">${remainingSec()}</span></div><p class="pq small">${esc(st.q.text)}</p>`;
+    if (b.turn === pid) {
+      screen(`${head}<div class="buzzme"><b>Jij mag antwoorden!</b><span>Zeg het antwoord hardop.</span></div>`, 'pq-screen');
+      navigator.vibrate?.([100, 50, 100]);
+      return;
+    }
+    if (b.out.includes(pid)) { screen(`${head}<h1 class="ptitle">Fout…</h1><p class="muted">Je mag deze vraag niet meer drukken.</p>`, 'pq-screen'); return; }
+    const pos = b.order.indexOf(pid);
+    if (pos >= 0) {
+      const ahead = b.order.slice(0, pos).filter(x => !b.out.includes(x)).length;
+      screen(`${head}<h1 class="ptitle">Gedrukt!</h1><p class="muted">${ahead ? `Je staat als ${ahead + 1}e in de rij.` : 'Even wachten…'}</p>`, 'pq-screen');
+      return;
+    }
+    screen(`${head}<button class="buzzbtn" id="buzz" aria-label="Buzzer">BUZZ!</button>${b.turn ? '<p class="muted small">Iemand antwoordt nu. Druk als je het denkt te weten, dan sta je in de rij.</p>' : ''}`, 'pq-screen');
+    $('#buzz').onclick = () => {
+      const qi = st.qi;
+      send('buzz', { id: pid, qi });
+      clearTimeout(resendT);
+      resendT = setTimeout(() => { if (gotQi !== qi && st?.phase === 'question' && st.qi === qi) send('buzz', { id: pid, qi }); }, 1200);
+      navigator.vibrate?.(60);
+      $('#buzz').disabled = true; $('#buzz').textContent = 'Gedrukt!';
+    };
+    clock = setInterval(() => {
+      const sec = remainingSec(), el = $('#pt');
+      if (el) el.textContent = sec;
+      if (sec <= 0 && !st.buzz?.turn) { clearInterval(clock); const bb = $('#buzz'); if (bb) bb.disabled = true; if (el) el.textContent = 'Tijd!'; }
+    }, 250);
+  }
 
   function vQuestion() {
     const q = st.q;
+    if (q.type === 'buzzer') return vBuzz();
     if (answeredQi === st.qi) {
       if (q.type === 'poll') { screen(`<h1 class="ptitle">Gestemd!</h1><p class="muted">Benieuwd wat de rest vindt…</p>`, 'pcenter'); return; }
       screen(`<h1 class="ptitle">Antwoord verstuurd!</h1><p class="muted">Spannend… even wachten op de rest.</p>`, 'pcenter');
@@ -236,7 +273,9 @@
       return;
     }
     let cls, title, sub;
-    if (!r || !r.answered) { cls = 'late'; title = 'Te laat!'; sub = 'Geen antwoord gegeven'; }
+    if (st.q?.type === 'buzzer' && !r?.correct && !r?.wrong) { cls = 'late'; title = r?.buzzed ? 'Net niet' : 'Gemist'; sub = r?.buzzed ? 'Iemand was je voor' : 'Geen punten deze ronde'; }
+    else if (st.q?.type === 'buzzer' && r?.wrong) { cls = 'bad'; title = 'Helaas!'; sub = 'Dat was niet goed'; }
+    else if (!r || !r.answered) { cls = 'late'; title = 'Te laat!'; sub = 'Geen antwoord gegeven'; }
     else if (r.correct) { cls = 'good'; title = 'Goed!'; sub = st.q.points === 'none' ? 'Oefenvraag, geen punten' : `+${r.points + r.bonus} punten`; }
     else { cls = 'bad'; title = 'Helaas!'; sub = 'Volgende keer beter'; }
     const before = st.prevRanks?.[pid], now = (st.ranks || []).find(p => p.id === pid)?.rank;
