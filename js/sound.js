@@ -215,6 +215,7 @@ window.Sound = (() => {
 
   // ---------- Openbare functies ----------
   let musicOff = localStorage.getItem('kq_music_off') === '1';
+  function track(url) { if (musicOff || !init() || !url) return; playFile(url, { loop: true, volume: 0.6 }); }
   function lobby() { if (musicOff || !init()) return; tracks.lobby ? playFile(tracks.lobby) : lobbySynth(); }
   function question() { if (musicOff || !init()) return; tracks.vraag ? playFile(tracks.vraag) : questionSynth(); }
 
@@ -334,5 +335,5 @@ window.Sound = (() => {
   function setTracks(t) { tracks = t || {}; }
 
   function setMusicOff(m) { musicOff = m; localStorage.setItem('kq_music_off', m ? '1' : '0'); if (m) stopLoop(); }
-  return { init, preload, lobby, question, stopLoop, setMuted, setTracks, setMusicOff, isMusicOff: () => musicOff, isMuted: () => muted, ...fx };
+  return { init, preload, lobby, question, track, stopLoop, setMuted, setTracks, setMusicOff, isMusicOff: () => musicOff, isMuted: () => muted, ...fx };
 })();

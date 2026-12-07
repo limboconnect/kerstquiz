@@ -138,3 +138,7 @@ De geluiden in `music/geluiden/` komen van [Pixabay](https://pixabay.com/sound-e
 
 - Na het podium: **Oorkondes uitreiken** toont op de tv één voor één een oorkonde (van de laatste plaats naar de winnaar). Iedereen krijgt een titel, zoals Kerstkampioen, Snelste Vinger, Vuurvreter of Rode Lantaarn. Op de telefoon kan elke speler zijn oorkonde opslaan of delen.
 - **Hall of fame** (startscherm, podium of afstandsbediening): ranglijst aller tijden, records en winnaars. Voer hiervoor het laatste stuk van `setup.sql` uit (tabel `games`). Proefspelletjes verwijder je in het beheer.
+
+## Muziek bij de tussenstand
+
+Elke tussenstand speelt een ander nummer uit `music/tussenstand/` (Pixabay Content License): TV Show Intro Music (TheoJT), Upbeat Rock, Funk Upbeat en Upbeat Electronic (JonasBlakewood), Extreme Sport Trap (VicateStudio), Start Kids Game Show (os_music), Christmas Rock (The_Mountain), Jingle Bells House (White_Records), A Crazy Christmas (Dominique_GARNIER), Upbeat Christmas Advertising (zec53).

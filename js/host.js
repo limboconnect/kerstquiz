@@ -595,6 +595,7 @@
       if (S.phase === 'intro') { clearTimeout(introT); introT = setTimeout(beginAnswering, 1500); }
       if (S.phase === 'video') resumeMedia();
       if (S.phase === 'lobby') Sound.lobby();
+      if (S.phase === 'scoreboard') Sound.track(scoreTrack());
     }
     save(); showPause(); sendState();
   }
@@ -621,6 +622,7 @@
     Sound.setMusicOff(off);
     if (!off && !S.paused) {
       if (S.phase === 'lobby') Sound.lobby();
+      if (S.phase === 'scoreboard') Sound.track(scoreTrack());
       if (S.phase === 'question' && !(S.buzz && S.buzz.turn)) Sound.question();
     }
     sendRemote();
@@ -813,11 +815,22 @@
     }, 2300);
   }
 
+  // Tussenstand: elke keer een ander opzwepend nummer (music/tussenstand, zie README)
+  const SCORE_TRACKS = ['tvshow', 'rock', 'funk', 'electro', 'trap', 'gameshow', 'xmasrock', 'jinglehouse', 'crazyxmas', 'xmasad'];
+  function scoreTrack() {
+    if (!S.scoreOrder || !S.scoreOrder.length) {
+      const a = SCORE_TRACKS.slice();
+      for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+      S.scoreOrder = a; S.scoreIdx = 0;
+    }
+    return 'music/tussenstand/' + S.scoreOrder[(S.scoreIdx || 0) % S.scoreOrder.length] + '.mp3';
+  }
   function scoreboard() {
     S.phase = 'scoreboard';
+    S.scoreIdx = (S.scoreIdx ?? -1) + 1;
     save();
     render();
-    Sound.bells();
+    Sound.track(scoreTrack());
     sendState();
     ha('scoreboard', { leader: ranks()[0]?.name || '' });
   }
