@@ -115,7 +115,7 @@
     if (editing) return;
     const s = st;
     const b = s.phase === 'question' && s.buzz;
-    const key = [s.phase, s.qi, answeredQi === s.qi, !!s.paused, b ? [b.turn === pid, b.order.indexOf(pid), b.out.includes(pid), !!b.turn].join(',') : ''].join('|');
+    const key = [s.phase, s.qi, answeredQi === s.qi, !!s.paused, s.reactions !== false, b ? [b.turn === pid, b.order.indexOf(pid), b.out.includes(pid), !!b.turn].join(',') : ''].join('|');
     if (key === lastKey) { const el = $('#pscore'); if (el) el.textContent = me()?.score ?? 0; return; }
     lastKey = key;
     clearInterval(clock);
@@ -126,8 +126,26 @@
     (views[s.phase] || vLobby)();
   }
 
+  // Emoji-reacties: alleen op rustige momenten
+  const REACT_PHASES = ['lobby', 'reveal', 'scoreboard', 'podium', 'awards'];
+  let lastReact = 0;
+  function reactBar() {
+    if (!st || st.paused || st.reactions === false || !REACT_PHASES.includes(st.phase)) return '';
+    const lead = (st.ranks || [])[0];
+    const tomato = st.phase === 'scoreboard' && lead && lead.id !== pid && lead.score > 0;
+    return `<nav class="reactbar" aria-label="Reageren">${['😂', '👏', '😱', '🔥', '🎄'].map(e => `<button data-r="${e}" aria-label="Reageer met ${e}">${e}</button>`).join('')}
+      ${tomato ? `<button data-r="🍅" class="tomatobtn" aria-label="Gooi een tomaat naar ${esc(lead.name)}">🍅</button>` : ''}</nav>`;
+  }
   function screen(inner, cls = '') {
-    app.innerHTML = `${header()}<main class="pmain ${cls}">${inner}</main>`;
+    const bar = reactBar();
+    app.innerHTML = `${header()}<main class="pmain ${cls} ${bar ? 'hasreact' : ''}">${inner}</main>${bar}`;
+    $$('[data-r]').forEach(b => b.onclick = () => {
+      if (Date.now() - lastReact < 350) return;
+      lastReact = Date.now();
+      send('react', { id: pid, e: b.dataset.r });
+      navigator.vibrate?.(15);
+      b.classList.remove('tap'); void b.offsetWidth; b.classList.add('tap');
+    });
   }
 
   function vLobby() {
@@ -335,7 +353,7 @@
   }
 
   function vScore() {
-    screen(`<h1 class="ptitle">Tussenstand</h1><p class="place">${placeLine()}</p><p class="muted">Kijk op de tv wie er bovenaan staat.</p>`, 'pcenter');
+    screen(`<h1 class="ptitle">Tussenstand</h1><p class="place">${placeLine()}</p><p class="muted">Kijk op de tv wie er bovenaan staat.</p>${(() => { const l = (st.ranks || [])[0]; return l && l.id !== pid && l.score > 0 && st.reactions !== false ? `<p class="small">Gooi een 🍅 naar ${esc(l.name)}!</p>` : ''; })()}`, 'pcenter');
   }
 
   function vPodium() {

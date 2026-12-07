@@ -309,6 +309,8 @@ window.Sound = (() => {
     },
     drumroll,
     hohoho: () => playBuf('hohoho', { vol: 1 }),
+    applause: () => playBuf('applaus', { vol: 0.8, stopAfter: 4 }),
+    pop: () => playBuf('pop', { vol: 0.8 }),
     bells: () => { if (!playBuf('bellen', { vol: 0.7, stopAfter: 3 })) fx.whoosh(); },
     wow: () => playBuf('wow', { vol: 1 }),
     clock: () => { stopClock(); clockSrc = playBuf('klok', { vol: 0.9, stopAfter: 5.3 }); },

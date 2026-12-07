@@ -12,6 +12,7 @@
     music: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
     sound: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
     stop: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+    react: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14.5s1.5 2 4 2 4-2 4-2"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="3"/></svg>',
     skip: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M5 5v14l9-7zM15 5h3v14h-3z"/></svg>'
   };
 
@@ -99,6 +100,7 @@
     const tools = s.phase === 'setup' ? '' : `<nav class="rtools">
       <button class="rt ${s.paused ? 'on' : ''}" data-c="pause">${s.paused ? ICON.play : ICON.pause}<span>${s.paused ? 'Hervatten' : 'Pauze'}</span></button>
       <button class="rt ${s.musicOff ? 'off' : ''}" data-c="music">${ICON.music}<span>Muziek ${s.musicOff ? 'uit' : 'aan'}</span></button>
+      <button class="rt ${s.reactOff ? 'off' : ''}" data-c="reactions">${ICON.react}<span>Reacties ${s.reactOff ? 'uit' : 'aan'}</span></button>
       <button class="rt ${s.muted ? 'off' : ''}" data-c="mute">${ICON.sound}<span>Geluid ${s.muted ? 'uit' : 'aan'}</span></button>
       <button class="rt" id="rstop">${ICON.stop}<span>Stoppen</span></button></nav>`;
     const sheet = confirmStop ? `<div class="modal"><div class="card"><h2>Spel stoppen?</h2><div class="stack">

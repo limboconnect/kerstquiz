@@ -13,6 +13,7 @@
   let rkey = localStorage.getItem('kq_rkey');
   if (!rkey) { rkey = KQ.uid().replace(/-/g, '').slice(0, 16); localStorage.setItem('kq_rkey', rkey); }
   let rch = null, remoteOn = false, rT = null;
+  let reactOff = localStorage.getItem('kq_react_off') === '1';
 
   function blank() {
     return { pin: null, phase: 'setup', players: {}, qi: -1, questions: [], demo: false,
@@ -52,6 +53,7 @@
     ch.on('broadcast', { event: 'join' }, ({ payload }) => onJoin(payload))
       .on('broadcast', { event: 'answer' }, ({ payload }) => onAnswer(payload))
       .on('broadcast', { event: 'buzz' }, ({ payload }) => onBuzz(payload))
+      .on('broadcast', { event: 'react' }, ({ payload }) => onReact(payload))
       .on('broadcast', { event: 'guess' }, ({ payload }) => onGuess(payload))
       .on('broadcast', { event: 'listdone' }, ({ payload }) => onListDone(payload))
       .on('broadcast', { event: 'sync' }, () => sendState())
@@ -78,7 +80,7 @@
       time_limit: q.time_limit, points: q.points, round: q.round || '', count: q.type === 'list' ? listItems(q).length : undefined, media_type: q.media_type || (q.video_url ? 'video' : null), effect: q.effect || null };
   }
   function sendState() {
-    const st = { phase: S.phase, pin: S.pin, qi: S.qi, total: S.questions.length, paused: !!S.paused,
+    const st = { phase: S.phase, pin: S.pin, qi: S.qi, total: S.questions.length, paused: !!S.paused, reactions: !reactOff,
       players: players().map(p => ({ id: p.id, name: p.name, score: p.score })) };
     if (S.phase === 'video' || S.phase === 'suspense') { st.q = publicQ(cur()); }
     if (S.phase === 'intro' || S.phase === 'question') {
@@ -416,6 +418,77 @@
     }, 200);
   }
 
+  // ---------- Emoji-reacties (alleen op rustige momenten) ----------
+  const EMO = ['😂', '👏', '😱', '🔥', '🎄'];
+  const REACT_PHASES = ['lobby', 'reveal', 'scoreboard', 'podium', 'awards'];
+  const reactLog = {}, comboLog = {}, comboAt = {};
+  function onReact({ id, e } = {}) {
+    const p = S.players[id];
+    if (!p || reactOff || S.paused || !REACT_PHASES.includes(S.phase)) return;
+    const now = Date.now();
+    const mine = (reactLog[id] || []).filter(t => now - t < 2000);
+    if (mine.length >= 4) return;
+    mine.push(now); reactLog[id] = mine;
+    if (e === '🍅') return throwTomato(id);
+    if (!EMO.includes(e)) return;
+    floatEmoji(e, id);
+    // combo: meerdere mensen tegelijk hetzelfde emoji
+    const log = (comboLog[e] || []).filter(x => now - x.t < 2500);
+    log.push({ t: now, id }); comboLog[e] = log;
+    const people = new Set(log.map(x => x.id)).size;
+    if ((people >= 3 || log.length >= 6) && now - (comboAt[e] || 0) > 6000) { comboAt[e] = now; combo(e, people); }
+  }
+  function floatEmoji(e, id) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const d = document.createElement('div');
+    d.className = 'femo';
+    d.style.left = (6 + Math.random() * 88) + '%';
+    d.style.setProperty('--drift', ((Math.random() - 0.5) * 120) + 'px');
+    d.innerHTML = `<span class="e">${e}</span>${av(id, 'sm')}`;
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 4200);
+  }
+  function combo(e, people) {
+    const d = document.createElement('div');
+    d.className = 'combo';
+    d.innerHTML = `<span class="e">${e}</span><b>${people >= 3 ? people + ' tegelijk!' : 'Combo!'}</b>`;
+    document.body.appendChild(d);
+    setTimeout(() => d.remove(), 2600);
+    ({ '👏': () => Sound.applause(), '😂': () => Sound.wow(), '😱': () => Sound.sting(), '🔥': () => Sound.whoosh(), '🎄': () => Sound.bells() })[e]?.();
+  }
+  function throwTomato(id) {
+    if (S.phase !== 'scoreboard') return;
+    const lead = ranks()[0];
+    if (!lead || lead.id === id || !lead.score) return;
+    const target = document.querySelector(`.board li[data-id="${CSS.escape(lead.id)}"] .avwrap`);
+    if (!target) return;
+    const r = target.getBoundingClientRect();
+    const t = document.createElement('div');
+    t.className = 'tomato';
+    t.textContent = '🍅';
+    const sx = innerWidth * (0.2 + Math.random() * 0.6), sy = innerHeight + 40;
+    t.style.left = sx + 'px'; t.style.top = sy + 'px';
+    document.body.appendChild(t);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      t.style.transform = `translate(${r.left + r.width / 2 - sx}px, ${r.top + r.height / 2 - sy}px) rotate(540deg)`;
+    }));
+    setTimeout(() => {
+      t.remove();
+      Sound.pop();
+      const s = document.createElement('span');
+      s.className = 'splat';
+      s.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 18c6 0 8 10 14 8s10-10 15-4-4 12 1 17 15 2 15 9-11 6-12 12 8 13 2 18-12-4-17 1-4 15-12 15-7-11-13-11-11 9-17 4 1-13-4-18-15-1-15-9 11-7 10-13-9-11-3-16 13 3 17-2 3-14 10-14z" fill="#d62f1f"/><circle cx="18" cy="20" r="5" fill="#d62f1f"/><circle cx="86" cy="78" r="4" fill="#d62f1f"/><circle cx="80" cy="16" r="3" fill="#d62f1f"/></svg>';
+      target.appendChild(s);
+      setTimeout(() => s.remove(), 4000);
+    }, 750);
+    floatEmoji('🍅', id);
+  }
+  function toggleReactions() {
+    reactOff = !reactOff;
+    localStorage.setItem('kq_react_off', reactOff ? '1' : '0');
+    sendState();
+  }
+
   // ---------- Opsommen: meerdere antwoorden per speler ----------
   function onGuess({ id, qi, value } = {}) {
     const q = cur();
@@ -585,7 +658,7 @@
       const q = S.qi >= 0 && !['setup', 'lobby', 'podium', 'awards'].includes(S.phase) ? cur() : null;
       const name = id => S.players[id]?.name || '?';
       rch.send({ type: 'broadcast', event: 'rstate', payload: {
-        phase: resumeOffer ? 'setup' : S.phase, paused: !!S.paused, fame: !!document.getElementById('fame'),
+        phase: resumeOffer ? 'setup' : S.phase, paused: !!S.paused, reactOff, fame: !!document.getElementById('fame'),
         award: S.phase === 'awards' ? { i: S.awardIdx + 1, n: S.awardOrder.length, name: S.players[S.awardOrder[S.awardIdx]]?.name || '', title: S.awards?.[S.awardOrder[S.awardIdx]]?.title || '' } : null, muted: Sound.isMuted(), musicOff: Sound.isMusicOff(),
         pin: S.pin, qi: S.qi, total: S.questions.length, quizName: S.quizName || '',
         quizzes: S.phase === 'setup' || resumeOffer ? quizList : null, quiz: tvQuiz,
@@ -605,7 +678,7 @@
       if (a === 'start') { resumeOffer = false; startGame(); } else render();
       return;
     }
-    const acts = { primary, skip, pause: togglePause, mute: toggleMute, music: toggleMusic,
+    const acts = { primary, skip, pause: togglePause, mute: toggleMute, music: toggleMusic, reactions: toggleReactions,
       ok: () => judge(true), wrong: () => judge(false), reveal: () => { if (S.phase === 'question') reveal(); },
       podium: () => { if (!['setup', 'lobby', 'podium', 'awards'].includes(S.phase)) { stopRunning(); S.paused = false; showPause(); podium(); } },
       end: () => { if (S.phase !== 'setup') newGame(); },
