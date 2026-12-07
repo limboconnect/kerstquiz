@@ -833,14 +833,14 @@
   }
 
   async function renderSetup() {
-    app.innerHTML = `<main class="setup"><h1 class="title">Kerstquiz</h1><p class="muted">Vragen laden…</p></main>`;
+    app.innerHTML = `<main class="setup"><h1 class="title">🏆 De Slimste Lemmens</h1><p class="muted">Vragen laden…</p></main>`;
     await Promise.all([loadQuizzes(), loadTracks()]);
     qInfo = await loadQuestions();
     if (S.phase !== 'setup' && !resumeOffer) return render();
     const haUrl = localStorage.getItem('kq_ha_url') || '';
     const haTok = localStorage.getItem('kq_ha_token') || '';
     app.innerHTML = `<main class="setup">
-      <h1 class="title">Kerstquiz<small>Villa Lemmens</small></h1>
+      <h1 class="title">🏆 De Slimste Lemmens</h1>
       ${resumeOffer ? `<section class="card">
         <h2>Spel hervatten?</h2>
         <p>Er loopt nog een spel: PIN ${esc(S.pin)}, ${players().length} spelers, bij vraag ${Math.max(1, S.qi + 1)} van ${S.questions.length}.</p>
@@ -905,7 +905,7 @@
     const short = new URL('play.html', location.href).href.replace(/^https?:\/\//, '');
     const list = players();
     app.innerHTML = `<main class="screen lobby">
-      ${topbar('<span class="brand">Kerstquiz <small>Villa Lemmens</small></span>')}
+      ${topbar('<span class="brand">🏆 De Slimste Lemmens</span>')}
       <section class="join">
         <div class="qr">${qrSvg(url)}</div>
         <div class="joininfo">
@@ -1111,7 +1111,7 @@
   };
   const QUIPS = [
     'Wie gaat er met de kerstpudding vandoor?', 'De arrenslee-race is begonnen!', 'Nog niets beslist onder de kerstboom!',
-    'De kerstman houdt de score goed in de gaten…', 'Wie wordt de kerstkampioen van Villa Lemmens?', 'Rendieren aan de start, het gaat hard!'
+    'De kerstman houdt de score goed in de gaten…', 'Wie wordt dit jaar De Slimste Lemmens?', 'Rendieren aan de start, het gaat hard!'
   ];
 
   function renderScoreboard() {
@@ -1184,7 +1184,7 @@
         ${av(p.id, 'big')}<div class="pname">${esc(p.name)}</div><div class="pscore">${p.score}</div>
         <div class="block"><span>${place}</span></div></div>` : `<div class="pod p${place} emptyspot"></div>`;
     app.innerHTML = `<main class="screen podium">
-      ${topbar('<span class="brand">Kerstquiz <small>Villa Lemmens</small></span>')}
+      ${topbar('<span class="brand">🏆 De Slimste Lemmens</span>')}
       <h1 class="title">En de winnaar is…</h1>
       <div class="pods">${spot(r[1], 2, 1.8)}${spot(r[0], 1, 3.6)}${spot(r[2], 3, 0.4)}</div>
       ${r.length > 3 ? `<ol class="rest" start="4">${r.slice(3).map(p => `<li><span>${esc(p.name)}</span><b>${p.score}</b></li>`).join('')}</ol>` : ''}
@@ -1211,7 +1211,7 @@
     const id = S.awardOrder[S.awardIdx], p = S.players[id], a = S.awards[id];
     const lastOne = S.awardIdx === S.awardOrder.length - 1;
     app.innerHTML = `<main class="screen awards">
-      ${topbar('<span class="brand">Oorkondes <small>Villa Lemmens</small></span>')}
+      ${topbar('<span class="brand">Oorkondes <small>De Slimste Lemmens</small></span>')}
       <div class="certwrap"><div class="certslot" id="cert"></div></div>
       <footer class="tvfoot"><span class="count">Oorkonde ${S.awardIdx + 1} van ${S.awardOrder.length}</span>
         <button class="btn big" data-act="primary">${lastOne ? 'Terug naar het podium' : 'Volgende oorkonde'}</button></footer>

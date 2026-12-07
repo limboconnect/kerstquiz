@@ -27,7 +27,7 @@
     document.body.className = 'phone joinbg';
     lastKey = '';
     app.innerHTML = `<main class="pjoin">
-      <h1 class="title">Kerstquiz<small>Villa Lemmens</small></h1>
+      <h1 class="title">🏆 De Slimste Lemmens</h1>
       <form id="jf" class="card" autocomplete="off">
         <label>Game-PIN<input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" value="${esc(pin)}" required></label>
         <label>Jouw naam<input id="name" maxlength="16" value="${esc(myName)}" required></label>
@@ -314,7 +314,7 @@
     $('#certsave').onclick = async () => {
       const fname = 'oorkonde-' + (me()?.name || myName).replace(/[^\w-]+/g, '') + '.jpg';
       const file = new File([certCache.blob], fname, { type: 'image/jpeg' });
-      if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Mijn kerstquiz-oorkonde' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Mijn oorkonde van De Slimste Lemmens' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
       const a = document.createElement('a'); a.href = certCache.url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
     };
   }

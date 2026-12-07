@@ -74,7 +74,7 @@
     x.fillStyle = '#1e4d36'; x.font = `800 112px ${serif}`;
     x.fillText('OORKONDE', W / 2, 232);
     x.fillStyle = '#a87a10'; x.font = `700 30px ${sans}`;
-    x.fillText('K E R S T Q U I Z   ·   V I L L A   L E M M E N S', W / 2, 286);
+    x.fillText('D E   S L I M S T E   L E M M E N S', W / 2, 286);
     // avatar
     const cx = W / 2, cy = 480, r = 140;
     const img = await loadImg(a.avatar);

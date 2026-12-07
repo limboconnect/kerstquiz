@@ -1,4 +1,4 @@
-# Kerstquiz
+# 🏆 De Slimste Lemmens
 
 Een eigen quiz in Kahoot-stijl voor de familieavond. Het tv-scherm leidt het spel, en iedereen speelt mee op de eigen telefoon (iPhone en Android, gewoon via de browser).
 
