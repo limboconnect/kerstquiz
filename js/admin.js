@@ -698,11 +698,66 @@
     if (ls) ls.onclick = async () => { readList(); const { error } = await KQStem.save(sb, cfg.bucket, stemList); renderStem(error ? 'Opslaan mislukt: ' + error.message : 'Opgeslagen.'); };
   }
 
+  const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function packRows(picked, time) {
+    return picked.map(it => {
+      let answers = it.answers || [], correct = it.correct;
+      if (it.type === 'quiz') { const good = answers[0]; answers = shuffle(answers); correct = [answers.indexOf(good)]; }
+      return normQuestion({ ...it, answers, correct, time_limit: it.time_limit ? Math.max(it.time_limit, time) : time, points: it.type === 'poll' ? 'none' : it.level === 'hard' ? 'double' : 'standard' });
+    });
+  }
+  // Willekeurige quiz uit alle pakketten: om de beurt een onderwerp, ongeveer de helft moeilijk
+  function randomQuiz(n, specials) {
+    const P = KQPacks.PACKS;
+    const CAP = { 'Tekenen': 2, 'Selfie-opdrachten': 1, 'Wie zei dat?': 2, 'Familie-polls': 1 };
+    const pools = Object.entries(P).filter(([k]) => specials || !CAP[k])
+      .map(([k, l]) => ({ k, easy: shuffle(l.filter(x => x.level !== 'hard')), hard: shuffle(l.filter(x => x.level === 'hard')), cap: CAP[k] ?? Math.ceil(n / 8), n: 0 }));
+    const targetHard = Math.round(n * 0.45);
+    const picked = [];
+    let hard = 0, guard = 0;
+    while (picked.length < n && guard++ < 50) {
+      for (const pl of shuffle(pools)) {
+        if (picked.length >= n) break;
+        if (pl.n >= pl.cap) continue;
+        const wantHard = pl.hard.length && hard < targetHard && (Math.random() < 0.5 || n - picked.length <= targetHard - hard);
+        const it = wantHard ? pl.hard.pop() : pl.easy.pop() || (hard < targetHard ? pl.hard.pop() : null);
+        if (!it) continue;
+        if (it.level === 'hard') hard++;
+        pl.n++;
+        picked.push({ ...it, round: pl.k + (it.level === 'hard' ? ' · moeilijk' : '') });
+      }
+    }
+    let out = shuffle(picked);
+    const special = it => ['draw', 'selfie', 'whosaid', 'poll'].includes(it.type);
+    // geen twee vragen uit hetzelfde onderwerp achter elkaar
+    const topic = it => it.round.replace(' · moeilijk', '');
+    for (let pass = 0; pass < 4; pass++) for (let i = 1; i < out.length; i++) {
+      if (topic(out[i]) !== topic(out[i - 1])) continue;
+      const j = out.findIndex((x, k) => k > i && topic(x) !== topic(out[i - 1]) && (!out[k + 1] || topic(out[k + 1]) !== topic(out[i])));
+      if (j > 0) [out[i], out[j]] = [out[j], out[i]];
+    }
+    // makkelijke opwarmer vooraan, moeilijke finale achteraan
+    const fi = out.findIndex(x => x.level !== 'hard' && !special(x) && x.type !== 'buzzer' && !x.video_url && !x.media_url);
+    if (fi > 0) out.unshift(...out.splice(fi, 1));
+    const li = out.map((x, i) => [x, i]).reverse().find(([x]) => x.level === 'hard' && !special(x))?.[1];
+    if (li != null && li !== out.length - 1) out.push(...out.splice(li, 1));
+    return out;
+  }
+
   function renderPacks(msg = '') {
     const P = KQPacks.PACKS;
     app.innerHTML = `<main class="admin narrow">
       <h1 class="title">Vragenpakketten</h1>
-      <p class="muted">Kies onderwerpen en hoeveel vragen per onderwerp. Ze worden willekeurig gekozen en achteraan je quiz toegevoegd.</p>
+      <section class="card rndcard">
+        <h2>🎲 Willekeurige quiz</h2>
+        <p class="muted small">Maakt in één klik een <b>nieuwe quiz</b> met vragen uit alle pakketten: makkelijk en moeilijk door elkaar (moeilijk telt dubbel), elk onderwerp een paar keer, een makkelijke opwarmer aan het begin en een moeilijke finale aan het eind. Je huidige quizzen blijven zoals ze zijn.</p>
+        <div class="grid3">
+          <label>Aantal vragen<select id="rn">${[20, 30, 40].map(n => `<option ${n === 30 ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label class="chk"><input type="checkbox" id="rspec" checked> Met speciale rondes (tekenen, selfie, wie zei dat?, poll)</label>
+        </div>
+        <button class="btn big" id="rgo">🎲 Maak willekeurige quiz</button>
+      </section>
+      <p class="muted">Of kies zelf onderwerpen en hoeveel vragen per onderwerp. Ze worden willekeurig gekozen en achteraan je quiz toegevoegd.</p>
       <section class="card">
         ${Object.entries(P).map(([k, list]) => `<div class="packrow">
           <label class="chk"><input type="checkbox" data-pack="${esc(k)}"> <b>${esc(k)}</b> <span class="muted small">(${list.filter(x => x.level !== 'hard').length} makkelijk${list.some(x => x.level === 'hard') ? ` + ${list.filter(x => x.level === 'hard').length} moeilijk` : ''})</span></label>
@@ -726,6 +781,17 @@
       </section>
     </main>`;
     $('#pcancel').onclick = () => renderList();
+    $('#rgo').onclick = async () => {
+      const n = Number($('#rn').value), picked = randomQuiz(n, $('#rspec').checked);
+      $('#rgo').disabled = true; $('#rgo').textContent = 'Bezig…';
+      if (multi) {
+        const d = new Date().toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+        const { data, error } = await sb.from('quizzes').insert({ name: `Willekeurige quiz ${d}` }).select();
+        if (error) return renderPacks('Aanmaken mislukt: ' + error.message);
+        quizId = data[0].id; localStorage.setItem('kq_admin_quiz', quizId); list = [];
+      }
+      await insertMany(packRows(picked, 20));
+    };
     $('#pimg').onclick = async () => {
       const byText = {};
       Object.values(P).flat().forEach(it => { if (it.image_url) byText[it.text] = it.image_url; });
@@ -738,7 +804,6 @@
       if (todo.length) loadList();
     };
     $('#padd').onclick = async () => {
-      const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
       const time = Number($('#ptime').value), level = $('#plevel').value;
       let picked = [];
       $$('[data-pack]:checked').forEach(cb => {
@@ -752,11 +817,7 @@
       });
       if (!picked.length) return renderPacks('Vink minstens één onderwerp aan.');
       if ($('#pmix').checked) picked = shuffle(picked);
-      const rows = picked.map(it => {
-        let answers = it.answers || [], correct = it.correct;
-        if (it.type === 'quiz') { const good = answers[0]; answers = shuffle(answers); correct = [answers.indexOf(good)]; }
-        return normQuestion({ ...it, answers, correct, time_limit: it.time_limit ? Math.max(it.time_limit, time) : time, points: it.level === 'hard' ? 'double' : 'standard' });
-      });
+      const rows = packRows(picked, time);
       $('#padd').disabled = true;
       await insertMany(rows);
     };
