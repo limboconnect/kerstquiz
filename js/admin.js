@@ -2,12 +2,12 @@
 (() => {
   const { sb, cfg, SHAPES, shapeSvg, esc, normQuestion, TYPE_LABELS, DEMO, uid, $, $$ } = KQ;
   const app = $('#app');
-  let list = [], editing = null, busy = false, music = {}, games = null, lobbyList = [];
+  let list = [], editing = null, busy = false, music = {}, games = null, lobbyList = [], radList = [];
   // meerdere quizzen (tabel "quizzes"); zonder die tabel werkt alles zoals vroeger met één lijst
   let quizzes = [], multi = false, quizId = localStorage.getItem('kq_admin_quiz') || null;
   const withQuiz = row => multi && quizId ? { ...row, quiz_id: quizId } : row;
   const quizName = () => (quizzes.find(x => x.id === quizId) || {}).name || 'Kerstquiz';
-  const SLOTS = [['lobby', 'Lobby, los nummer (zonder afspeellijst)'], ['vraag', 'Tijdens een vraag'], ['rad', 'Rad van fortuin (aftellen)'], ['podium', 'Podium (eindstand)']];
+  const SLOTS = [['lobby', 'Lobby, los nummer (zonder afspeellijst)'], ['vraag', 'Tijdens een vraag'], ['rad', 'Rad van fortuin, los nummer (aftellen)'], ['podium', 'Podium (eindstand)']];
 
   const blankQ = () => ({ type: 'quiz', text: '', round: '', image_url: null, answers: ['', '', '', ''], correct: [0],
     slider_min: 0, slider_max: 100, slider_step: 1, margin: 0, time_limit: 20, points: 'standard',
@@ -64,6 +64,8 @@
     (m.data || []).forEach(f => { if (f.id) music[f.name] = f.updated_at || ''; });
     const ll = await sb.storage.from(cfg.bucket).list('muziek/lobbylijst', { limit: 100, sortBy: { column: 'name', order: 'asc' } });
     lobbyList = (ll.data || []).filter(f => f.id);
+    const rl = await sb.storage.from(cfg.bucket).list('muziek/radlijst', { limit: 100, sortBy: { column: 'name', order: 'asc' } });
+    radList = (rl.data || []).filter(f => f.id);
     renderList();
   }
 
@@ -105,13 +107,8 @@
       <section class="card">
         <h2>Muziek (optioneel)</h2>
         <p class="muted small">Upload een mp3 of m4a. Zonder upload speelt de standaardmuziek. Gratis muziek vind je bijvoorbeeld op pixabay.com/music.</p>
-        <div class="musrow lobbylist">
-          <span class="muslabel">Lobby-afspeellijst<small class="muted">${lobbyList.length ? `${lobbyList.length + (music.lobby !== undefined ? 1 : 0)} eigen nummers, in willekeurige volgorde` : 'nog leeg: dan speelt het nummer hieronder'}</small></span>
-          <label class="btn ghost sm filebtn">Nummers toevoegen<input type="file" accept="audio/*" multiple id="lladd" hidden></label>
-          ${lobbyList.length ? `<ul class="lltracks">${lobbyList.map(f => `<li><span>${esc(f.name.replace(/^\d+-/, ''))}</span>
-            <audio controls preload="none" src="${esc(sb.storage.from(cfg.bucket).getPublicUrl('muziek/lobbylijst/' + f.name).data.publicUrl)}"></audio>
-            <button class="btn ghost sm danger" data-lldel="${esc(f.name)}">Verwijderen</button></li>`).join('')}</ul>` : ''}
-        </div>
+        ${playlistRow('lobbylijst', 'Lobby-afspeellijst', lobbyList, music.lobby)}
+        ${playlistRow('radlijst', 'Rad van fortuin: afspeellijst aftellen', radList, music.rad)}
         ${SLOTS.map(([k, label]) => `<div class="musrow">
           <span class="muslabel">${label}<small class="muted">${music[k] !== undefined ? 'eigen upload' : 'standaard'}</small></span>
           ${music[k] !== undefined ? `<audio controls preload="none" src="${esc(sb.storage.from(cfg.bucket).getPublicUrl('muziek/' + k).data.publicUrl + '?v=' + encodeURIComponent(music[k]))}"></audio>
@@ -187,10 +184,10 @@
     $$('[data-up]').forEach(b => b.onclick = () => move(Number(b.dataset.up), -1));
     $$('[data-mup]').forEach(i => i.onchange = () => uploadMusic(i.dataset.mup, i.files[0]));
     $$('[data-mdel]').forEach(b => b.onclick = () => removeMusic(b.dataset.mdel));
-    $('#lladd').onchange = e => addLobbyTracks([...e.target.files]);
+    $$('[data-lladd]').forEach(i => i.onchange = e => addLobbyTracks([...e.target.files], i.dataset.lladd));
     $$('[data-lldel]').forEach(b => b.onclick = async () => {
-      if (!confirm('Dit nummer uit de lobby-afspeellijst verwijderen?')) return;
-      const { error } = await sb.storage.from(cfg.bucket).remove(['muziek/lobbylijst/' + b.dataset.lldel]);
+      if (!confirm('Dit nummer uit de afspeellijst verwijderen?')) return;
+      const { error } = await sb.storage.from(cfg.bucket).remove(['muziek/' + b.dataset.lldir + '/' + b.dataset.lldel]);
       if (error) { $('#musstat').textContent = 'Verwijderen mislukt: ' + error.message; return; }
       loadList();
     });
@@ -472,7 +469,16 @@
     if (error) { stat.textContent = 'Uploaden mislukt: ' + error.message; return; }
     loadList();
   }
-  async function addLobbyTracks(files) {
+  function playlistRow(dir, label, arr, single) {
+    return `<div class="musrow lobbylist">
+          <span class="muslabel">${label}<small class="muted">${arr.length ? `${arr.length + (single !== undefined ? 1 : 0)} eigen nummers, in willekeurige volgorde` : 'nog leeg: dan speelt het losse nummer hieronder'}</small></span>
+          <label class="btn ghost sm filebtn">Nummers toevoegen<input type="file" accept="audio/*" multiple data-lladd="${dir}" hidden></label>
+          ${arr.length ? `<ul class="lltracks">${arr.map(f => `<li><span>${esc(f.name.replace(/^\d+-/, ''))}</span>
+            <audio controls preload="none" src="${esc(sb.storage.from(cfg.bucket).getPublicUrl('muziek/' + dir + '/' + f.name).data.publicUrl)}"></audio>
+            <button class="btn ghost sm danger" data-lldir="${dir}" data-lldel="${esc(f.name)}">Verwijderen</button></li>`).join('')}</ul>` : ''}
+        </div>`;
+  }
+  async function addLobbyTracks(files, dir = 'lobbylijst') {
     const stat = $('#musstat');
     let n = 0;
     for (const file of files) {
@@ -480,7 +486,7 @@
       n++;
       stat.textContent = `Uploaden ${n} van ${files.length}: ${file.name}…`;
       const safe = file.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.\- ]+/g, '').replace(/\s+/g, '-').slice(-80) || 'nummer.mp3';
-      const { error } = await sb.storage.from(cfg.bucket).upload(`muziek/lobbylijst/${Date.now()}-${safe}`, file, { contentType: file.type || 'audio/mpeg', cacheControl: '3600' });
+      const { error } = await sb.storage.from(cfg.bucket).upload(`muziek/${dir}/${Date.now()}-${safe}`, file, { contentType: file.type || 'audio/mpeg', cacheControl: '3600' });
       if (error) { stat.textContent = `Uploaden van ${file.name} mislukt: ${error.message}`; return; }
     }
     loadList();

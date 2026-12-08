@@ -14,7 +14,7 @@
   if (!rkey) { rkey = KQ.uid().replace(/-/g, '').slice(0, 16); localStorage.setItem('kq_rkey', rkey); }
   let rch = null, remoteOn = false, rT = null;
   let reactOff = localStorage.getItem('kq_react_off') === '1';
-  let wheelTasks = KQWheel.DEFAULT.slice(), radTrack = null, wclockI = null;
+  let wheelTasks = KQWheel.DEFAULT.slice(), radTrack = null, radList = [], radLast = null, wclockI = null;
 
   function blank() {
     return { pin: null, phase: 'setup', players: {}, qi: -1, questions: [], demo: false,
@@ -1083,8 +1083,14 @@
       if (own.length) t.lobbyList = !String(t.lobby).startsWith('music/') ? [t.lobby, ...own] : own;
       Sound.setTracks(t);
       radTrack = t.rad || null;
+      // meerdere aftelnummers voor het rad (map muziek/radlijst)
+      const rl = await sb.storage.from(KQ.cfg.bucket).list('muziek/radlijst', { limit: 100 });
+      radList = (rl.data || []).filter(f => f.id && /\.(mp3|m4a|aac|ogg|wav)$/i.test(f.name))
+        .map(f => sb.storage.from(KQ.cfg.bucket).getPublicUrl('muziek/radlijst/' + f.name).data.publicUrl);
+      if (radTrack) radList.unshift(radTrack);
       musicInfo = Object.keys(t).filter(k => k !== 'lobbyList' && !String(t[k]).startsWith('music/'));
       if (own.length) musicInfo = musicInfo.filter(k => k !== 'lobby').concat(`lobby: ${t.lobbyList.length} nummers`);
+      if (radList.length > 1) musicInfo = musicInfo.filter(k => k !== 'rad').concat(`rad: ${radList.length} nummers`);
     } catch (e) { console.warn(e); }
   }
   let musicInfo = [];
@@ -1716,11 +1722,17 @@
       }, 750);
     }, k * 350));
   }
+  function pickRadTrack() {
+    if (!radList.length) return 'music/vraag.mp3';
+    const pool = radList.length > 1 ? radList.filter(u => u !== radLast) : radList;
+    radLast = pool[Math.floor(Math.random() * pool.length)];
+    return radLast;
+  }
   function wheelClock() {
     const w = S.wheel, secs = Number(w?.task?.secs) || 0;
     if (S.phase !== 'wheel' || !w || w.step !== 'result' || w.resolved || !secs || w.clockEnd) return;
     w.clockEnd = Date.now() + secs * 1000;
-    Sound.track(radTrack || 'music/vraag.mp3');
+    Sound.track(pickRadTrack());
     save(); render(); sendState();
     clearInterval(wclockI);
     wclockI = setInterval(() => {
