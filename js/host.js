@@ -14,6 +14,7 @@
   if (!rkey) { rkey = KQ.uid().replace(/-/g, '').slice(0, 16); localStorage.setItem('kq_rkey', rkey); }
   let rch = null, remoteOn = false, rT = null;
   let reactOff = localStorage.getItem('kq_react_off') === '1';
+  let wheelTasks = KQWheel.DEFAULT.slice();
 
   function blank() {
     return { pin: null, phase: 'setup', players: {}, qi: -1, questions: [], demo: false,
@@ -54,6 +55,7 @@
     ch.on('broadcast', { event: 'join' }, ({ payload }) => onJoin(payload))
       .on('broadcast', { event: 'answer' }, ({ payload }) => onAnswer(payload))
       .on('broadcast', { event: 'buzz' }, ({ payload }) => onBuzz(payload))
+      .on('broadcast', { event: 'wheelpick' }, ({ payload }) => { if (payload && S.wheel && payload.id === S.wheel.pid) wheelPick(payload.target); })
       .on('broadcast', { event: 'said' }, ({ payload }) => onSaid(payload))
       .on('broadcast', { event: 'snow' }, ({ payload }) => onSnow(payload))
       .on('broadcast', { event: 'react' }, ({ payload }) => onReact(payload))
@@ -88,6 +90,7 @@
       players: players().map(p => ({ id: p.id, name: p.name, score: p.score, nick: p.nick || '' })) };
     if (S.phase === 'video' || S.phase === 'suspense') { st.q = publicQ(cur()); }
     if (S.phase === 'lobby') st.prompts = prompts();
+    if (S.phase === 'wheel' && S.wheel) { const w = S.wheel; st.wheel = { step: w.step, pid: w.pid, name: S.players[w.pid]?.name || '', task: w.task, outcome: w.outcome || '', resolved: !!w.resolved }; st.ranks = ranks(); }
     if (S.phase === 'intro' || S.phase === 'question') {
       st.q = publicQ(cur());
       st.remaining = S.phase === 'question' ? remMs() : cur().time_limit * 1000;
@@ -838,10 +841,12 @@
     if (!rch) return;
     clearTimeout(rT);
     rT = setTimeout(() => {
-      const q = S.qi >= 0 && !['setup', 'lobby', 'podium', 'awards'].includes(S.phase) ? cur() : null;
+      const q = S.qi >= 0 && !['setup', 'lobby', 'podium', 'awards', 'wheel'].includes(S.phase) ? cur() : null;
       const name = id => S.players[id]?.name || '?';
       rch.send({ type: 'broadcast', event: 'rstate', payload: {
-        phase: resumeOffer ? 'setup' : S.phase, paused: !!S.paused, reactOff, bots: bots().length, fame: !!document.getElementById('fame'),
+        phase: resumeOffer ? 'setup' : S.phase, paused: !!S.paused, reactOff,
+        wheel: S.phase === 'wheel' && S.wheel ? { step: S.wheel.step, name: S.players[S.wheel.pid]?.name || '', task: S.wheel.task, outcome: S.wheel.outcome || '', resolved: !!S.wheel.resolved } : null,
+        pids: players().map(p => ({ id: p.id, name: p.name })), bots: bots().length, fame: !!document.getElementById('fame'),
         award: S.phase === 'awards' ? { i: S.awardIdx + 1, n: S.awardOrder.length, name: S.players[S.awardOrder[S.awardIdx]]?.name || '', title: S.awards?.[S.awardOrder[S.awardIdx]]?.title || '' } : null, muted: Sound.isMuted(), musicOff: Sound.isMusicOff(),
         pin: S.pin, qi: S.qi, total: S.questions.length, quizName: S.quizName || '',
         quizzes: S.phase === 'setup' || resumeOffer ? quizList : null, quiz: tvQuiz,
@@ -861,7 +866,9 @@
       if (a === 'start') { resumeOffer = false; startGame(); } else render();
       return;
     }
-    const acts = { primary, skip, pause: togglePause, mute: toggleMute, music: toggleMusic, reactions: toggleReactions, bots: toggleBots,
+    if (a === 'wheel') return startWheel(quiz || null);
+    if (a === 'wheelpick') return wheelPick(quiz);
+    const acts = { wheelOk: () => wheelJudge(true), wheelNo: () => wheelJudge(false), primary, skip, pause: togglePause, mute: toggleMute, music: toggleMusic, reactions: toggleReactions, bots: toggleBots,
       ok: () => judge(true), wrong: () => judge(false), reveal: () => { if (S.phase === 'question') reveal(); },
       podium: () => { if (!['setup', 'lobby', 'podium', 'awards'].includes(S.phase)) { stopRunning(); S.paused = false; showPause(); podium(); } },
       end: () => { if (S.phase !== 'setup') newGame(); },
@@ -932,6 +939,7 @@
         p.score = (p.score || 0) + pts + bonus;
         res[p.id] = { answered: won || wrong, correct: won, points: pts, bonus, streak: p.streak || 0, value: null, buzzed: b.order.includes(p.id), wrong };
       }
+      applyWheelFlags(res, q);
       S.results = res;
       S.phase = 'reveal';
       S.paused = false; showPause();
@@ -983,6 +991,7 @@
       res[p.id] = { answered: !!(a || (L && L.tries)), correct: ev.correct, points: pts, bonus, streak: p.streak, value: isList ? null : a ? a.value : null };
       if (isList) res[p.id].found = found;
     }
+    applyWheelFlags(res, q);
     S.results = res;
     S.phase = 'suspense';
     save();
@@ -1045,6 +1054,7 @@
     if (S.paused) return togglePause();
     if (S.phase === 'lobby' && players().length) { if (trailerOn()) startTrailer(); else { Sound.hohoho(); nextQuestion(); } }
     else if (S.phase === 'trailer') trailerDone();
+    else if (S.phase === 'wheel') { if (S.wheel?.resolved) wheelDone(); }
     else if (S.phase === 'question') reveal();
     else if (S.phase === 'video') videoDone();
     else if (S.phase === 'reveal') { if (cur().type === 'poll') nextQuestion(); else scoreboard(); }
@@ -1150,7 +1160,7 @@
     const sg = $('#stopgame');
     if (sg) sg.onclick = openStopMenu;
     if (f) f.onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
-    $$('[data-act]').forEach(b => b.onclick = () => ({ primary, reveal, podium, newGame, skip, fame: openFame, bots: toggleBots, judgeOk: () => judge(true), judgeNo: () => judge(false) })[b.dataset.act]());
+    $$('[data-act]').forEach(b => b.onclick = () => ({ primary, reveal, podium, newGame, skip, fame: openFame, bots: toggleBots, wheel: () => startWheel(), wheelOk: () => wheelJudge(true), wheelNo: () => wheelJudge(false), judgeOk: () => judge(true), judgeNo: () => judge(false) })[b.dataset.act]());
     updateLive();
   }
 
@@ -1159,7 +1169,7 @@
     document.body.className = 'tv phase-' + ph;
     if (S.phase !== 'question') document.body.classList.remove('hurry');
     const r = { setup: renderSetup, lobby: renderLobby, intro: renderIntro, question: renderQuestion, video: renderVideo,
-      suspense: renderSuspense, reveal: renderReveal, scoreboard: renderScoreboard, podium: renderPodium, awards: renderAwards, trailer: renderTrailer }[ph];
+      suspense: renderSuspense, reveal: renderReveal, scoreboard: renderScoreboard, podium: renderPodium, awards: renderAwards, trailer: renderTrailer, wheel: renderWheel }[ph];
     r();
     showPause();
     sendRemote();
@@ -1167,7 +1177,7 @@
 
   async function renderSetup() {
     app.innerHTML = `<main class="setup"><h1 class="title">🏆 De Slimste Lemmens</h1><p class="muted">Vragen laden…</p></main>`;
-    await Promise.all([loadQuizzes(), loadTracks()]);
+    await Promise.all([loadQuizzes(), loadTracks(), KQWheel.load(sb, KQ.cfg.bucket).then(l => { wheelTasks = l; })]);
     qInfo = await loadQuestions();
     if (S.phase !== 'setup' && !resumeOffer) return render();
     const haUrl = localStorage.getItem('kq_ha_url') || '';
@@ -1458,7 +1468,7 @@
       ${q.image_url && (q.effect === 'pixel' || (q.type !== 'quiz' && q.type !== 'truefalse')) ? `<img class="qimg sm" src="${esc(q.image_url)}" alt="">` : ''}
       ${body}
       <footer class="tvfoot"><span class="count">${q.type === 'poll' ? `${vals.length} van ${players().length} gestemd` : q.type === 'buzzer' ? `${Object.values(res).filter(r => r.buzzed).length} keer gebuzzerd` : q.type === 'list' ? `${Object.values(res).reduce((n, r) => n + (r.found || []).length, 0)} goede antwoorden in totaal` : `${nOk} van ${players().length} goed`}</span>
-        <button class="btn big" data-act="primary">Volgende</button></footer>
+        <span class="row"><button class="btn ghost" data-act="wheel">🎡 Draai het rad</button><button class="btn big" data-act="primary">Volgende</button></span></footer>
     </main>`;
     bindCommon();
   }
@@ -1513,7 +1523,7 @@
         <span class="race"><i class="fill" data-to="${p.score / maxScore * 100}" style="width:${from / maxScore * 100}%"></i>${SVG.sled.replace('class="sled"', `class="sled" style="left:${from / maxScore * 100}%" data-to="${p.score / maxScore * 100}"`)}</span>
       </li>`;
       }).join('')}</ol>
-      <footer class="tvfoot"><span></span><button class="btn big" data-act="primary">${last ? 'Naar de uitslag' : 'Volgende vraag'}</button></footer>
+      <footer class="tvfoot"><span></span><span class="row"><button class="btn ghost" data-act="wheel">🎡 Draai het rad</button><button class="btn big" data-act="primary">${last ? 'Naar de uitslag' : 'Volgende vraag'}</button></span></footer>
     </main>`;
     bindCommon();
     // rijen starten op hun oude plek en schuiven naar de nieuwe
@@ -1553,6 +1563,168 @@
         <button class="btn big" data-act="primary">Oorkondes uitreiken</button></footer>
     </main>`;
     bindCommon();
+  }
+
+  // ---------- Rad van fortuin ----------
+  const WCOL = ['#c0392b', '#1e7a46', '#e8b84a', '#2b62b8', '#8e44ad', '#d35400', '#16a085', '#b03a64'];
+  let wheelT = [];
+  function startWheel(pid) {
+    if (!['reveal', 'scoreboard'].includes(S.phase) || players().length < 1) return;
+    const ps = players();
+    const chosen = pid && S.players[pid] ? pid : ps[Math.floor(Math.random() * ps.length)].id;
+    S.wheel = { prev: S.phase, step: 'player', pid: chosen, fixed: !!(pid && S.players[pid]), taskIdx: null, task: null, resolved: false, outcome: '' };
+    S.phase = 'wheel';
+    Sound.stopLoop();
+    save(); render(); sendState();
+  }
+  function wheelSvg(items, colorOf) {
+    const n = items.length, R = 300, a = 2 * Math.PI / n;
+    const seg = i => {
+      const a0 = -Math.PI / 2 + i * a - a / 2, a1 = a0 + a;
+      const x0 = R * Math.cos(a0), y0 = R * Math.sin(a0), x1 = R * Math.cos(a1), y1 = R * Math.sin(a1);
+      const mid = -90 + i * 360 / n;
+      return `<path d="M0 0 L${x0.toFixed(1)} ${y0.toFixed(1)} A${R} ${R} 0 ${a > Math.PI ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}Z" fill="${colorOf(i)}" stroke="#ffffff40" stroke-width="2"/>
+        <g transform="rotate(${mid})"><text x="${R - 22}" y="0" text-anchor="end" dominant-baseline="middle" font-size="${n > 14 ? 22 : 28}" font-weight="800" fill="#fff" font-family="Inter, sans-serif">${esc(items[i])}</text></g>`;
+    };
+    return `<svg viewBox="-320 -320 640 640" class="wheelsvg"><circle r="312" fill="#0b1510" stroke="#e8b84a" stroke-width="10"/>
+      <g id="wrot">${n === 1 ? `<circle r="${R}" fill="${colorOf(0)}"/><text x="0" y="-150" text-anchor="middle" font-size="30" font-weight="800" fill="#fff">${esc(items[0])}</text>` : items.map((_, i) => seg(i)).join('')}</g>
+      <circle r="44" fill="#e8b84a" stroke="#fff" stroke-width="6"/><text y="12" text-anchor="middle" font-size="34">🎡</text></svg>`;
+  }
+  function spinTo(index, n, secs, done) {
+    const g = document.getElementById('wrot');
+    if (!g) return done();
+    const segDeg = 360 / n;
+    const target = 360 * (5 + Math.floor(Math.random() * 2)) - index * segDeg + (Math.random() - 0.5) * segDeg * 0.6;
+    g.style.transition = 'none'; g.style.transform = 'rotate(0deg)';
+    void g.getBoundingClientRect();
+    g.style.transition = `transform ${secs}s cubic-bezier(.12,.6,.12,1)`;
+    g.style.transform = `rotate(${target}deg)`;
+    // tikjes die steeds trager worden
+    wheelT.forEach(clearTimeout); wheelT = [];
+    let t = 0, gap = 45;
+    while (t < secs * 1000 - 150) { wheelT.push(setTimeout(() => Sound.click(), t)); t += gap; gap *= 1.07; }
+    wheelT.push(setTimeout(done, secs * 1000 + 250));
+  }
+  function renderWheel() {
+    const w = S.wheel;
+    if (!w) { S.phase = 'scoreboard'; return render(); }
+    const p = S.players[w.pid];
+    let body = '', foot = '';
+    if (w.step === 'player' || w.step === 'task') {
+      const isP = w.step === 'player';
+      const items = isP ? players().map(x => x.name.slice(0, 12)) : wheelTasks.map(t => (t.label || t.text).slice(0, 14));
+      body = `<div class="wheelwrap"><div class="wheelptr">▼</div>${wheelSvg(items, i => WCOL[i % WCOL.length])}</div>
+        <p class="wheelcap">${isP ? 'Wie is er aan de beurt?' : `${esc(p?.name || '')}, wat wordt het?`}</p>`;
+      foot = `<span class="count">Rad van fortuin</span><span></span>`;
+    } else {
+      const t = w.task || {};
+      const choose = t.kind === 'slachtoffer' || t.kind === 'compliment';
+      const sign = t.kind === 'slachtoffer' || t.kind === 'straf' ? '−' : '+';
+      body = `<div class="wheelres"><div class="wav">${av(w.pid, 'big')}</div><div><b>${esc(p?.name || '')}</b>
+        <p class="wtask">${esc(t.text || '')}</p>${t.pts && !['niets', 'tomaat', 'dubbel', 'ruil'].includes(t.kind) ? `<p class="wpts">${sign}${t.pts} punten</p>` : ''}
+        ${w.outcome ? `<p class="woutcome">${esc(w.outcome)}</p>` : ''}</div></div>
+        ${choose && !w.resolved ? `<p class="hint">${esc(p?.name || '')} kiest op de telefoon…</p><div class="pollnames wpick">${players().filter(x => x.id !== w.pid).map(x => `<button class="pollname" data-wpick="${esc(x.id)}">${av(x.id, 'md')}<span>${esc(x.name)}</span></button>`).join('')}</div>` : ''}`;
+      if (t.kind === 'doe' && !w.resolved) foot = `<span class="count">Gelukt?</span><span class="row"><button class="btn good" data-act="wheelOk">Goed (G)</button><button class="btn bad" data-act="wheelNo">Fout (F)</button></span>`;
+      else foot = `<span class="count">Rad van fortuin</span><button class="btn big" data-act="primary" ${w.resolved ? '' : 'disabled'}>Verder</button>`;
+    }
+    app.innerHTML = `<main class="screen wheel">${topbar('<span class="brand">🎡 Rad van fortuin</span>')}<div class="wheelbody">${body}</div><footer class="tvfoot">${foot}</footer></main>`;
+    bindCommon();
+    $$('[data-wpick]').forEach(b => b.onclick = () => wheelPick(b.dataset.wpick));
+    if (w.step === 'player' && !w.spun) {
+      w.spun = true;
+      const ps = players(), idx = Math.max(0, ps.findIndex(x => x.id === w.pid));
+      spinTo(idx, ps.length, w.fixed ? 2.5 : 5, () => {
+        if (S.wheel !== w) return;
+        Sound.reveal();
+        setTimeout(() => { if (S.wheel !== w) return; w.step = 'task'; w.spun = false; save(); render(); sendState(); }, 1600);
+      });
+    } else if (w.step === 'task' && !w.spun) {
+      w.spun = true;
+      const idx = Math.floor(Math.random() * wheelTasks.length);
+      w.taskIdx = idx; w.task = { ...wheelTasks[idx] };
+      spinTo(idx, wheelTasks.length, 6, () => { if (S.wheel !== w) return; w.step = 'result'; applyTask(w); save(); render(); sendState(); });
+    }
+  }
+  function addPts(id, n) { const p = S.players[id]; if (p) p.score = Math.max(0, (p.score || 0) + n); }
+  function applyTask(w) {
+    const t = w.task, p = S.players[w.pid], name = p?.name || '';
+    const r = ranks(), i = r.findIndex(x => x.id === w.pid), nb = r[i + 1] || r[i - 1] || null;
+    switch (t.kind) {
+      case 'jackpot': addPts(w.pid, t.pts || 0); w.outcome = `${name} krijgt ${t.pts} punten!`; Sound.fanfare(); confetti(); w.resolved = true; break;
+      case 'niets': w.outcome = 'Helemaal niets. Volgende!'; Sound.wrong(); w.resolved = true; break;
+      case 'geef':
+        if (nb) { const n = Math.min(t.pts || 0, Math.max(0, p.score || 0)); addPts(w.pid, -n); addPts(nb.id, n); w.outcome = `${name} geeft ${n} punten aan ${nb.name}.`; }
+        else w.outcome = 'Er is niemand om aan te geven.';
+        Sound.whoosh(); w.resolved = true; break;
+      case 'ruil':
+        if (nb) { const a = p.score || 0, b = S.players[nb.id].score || 0; p.score = b; S.players[nb.id].score = a; w.outcome = `${name} (${a}) en ${nb.name} (${b}) ruilen van stand!`; }
+        else w.outcome = 'Er is niemand om mee te ruilen.';
+        Sound.whoosh(); w.resolved = true; break;
+      case 'tomaat': w.outcome = 'Tomatenregen!'; w.resolved = true; setTimeout(() => tomatoRain(w.pid), 500); break;
+      case 'straf': p.wheelPenalty = t.pts || 200; w.outcome = `Fout op de volgende vraag? Dan gaat er ${p.wheelPenalty} af.`; Sound.sting(); w.resolved = true; break;
+      case 'dubbel': p.wheelDouble = true; w.outcome = `Op de volgende vraag krijgt ${name} dubbele punten.`; Sound.reveal(); w.resolved = true; break;
+      case 'slachtoffer': case 'compliment': if (players().length < 2) { w.outcome = 'Er is niemand anders.'; w.resolved = true; } else Sound.sting(); break;
+      default: Sound.sting(); break;
+    }
+    ha('wheel', { name, task: t.label || t.text });
+  }
+  function wheelJudge(ok) {
+    const w = S.wheel;
+    if (S.phase !== 'wheel' || !w || w.step !== 'result' || w.resolved || w.task?.kind !== 'doe') return;
+    w.resolved = true;
+    if (ok) { addPts(w.pid, w.task.pts || 0); w.outcome = `Gelukt! +${w.task.pts || 0} punten.`; Sound.correct(); Sound.applause(); }
+    else { w.outcome = 'Helaas, geen punten.'; Sound.wrong(); }
+    save(); render(); sendState();
+  }
+  function wheelPick(target) {
+    const w = S.wheel;
+    if (S.phase !== 'wheel' || !w || w.step !== 'result' || w.resolved || !S.players[target] || target === w.pid) return;
+    const t = w.task, tn = S.players[target].name, name = S.players[w.pid]?.name || '';
+    if (t.kind === 'slachtoffer') { addPts(target, -(t.pts || 0)); w.outcome = `${name} kiest ${tn}: −${t.pts} punten!`; Sound.wrong(); }
+    else if (t.kind === 'compliment') { addPts(target, t.pts || 0); w.outcome = `${tn} krijgt een compliment en ${t.pts} punten.`; Sound.correct(); }
+    else return;
+    w.resolved = true;
+    save(); render(); sendState();
+  }
+  function tomatoRain(pid) {
+    const box = document.querySelector('.wheelres .wav');
+    if (!box) return;
+    const r = box.getBoundingClientRect();
+    players().filter(p => p.id !== pid).forEach((p, k) => setTimeout(() => {
+      const t = document.createElement('div');
+      t.className = 'tomato'; t.textContent = '🍅';
+      const sx = innerWidth * (0.1 + Math.random() * 0.8), sy = innerHeight + 40;
+      t.style.left = sx + 'px'; t.style.top = sy + 'px';
+      document.body.appendChild(t);
+      requestAnimationFrame(() => requestAnimationFrame(() => { t.style.transform = `translate(${r.left + r.width * (0.25 + Math.random() * 0.5) - sx}px, ${r.top + r.height * (0.25 + Math.random() * 0.5) - sy}px) rotate(540deg)`; }));
+      setTimeout(() => {
+        t.remove(); Sound.pop();
+        const s = document.createElement('span');
+        s.className = 'splat';
+        s.style.inset = `${-20 + Math.random() * 30}% ${-20 + Math.random() * 30}%`;
+        s.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="28" fill="#d62f1f"/><circle cx="20" cy="25" r="7" fill="#d62f1f"/><circle cx="82" cy="70" r="6" fill="#d62f1f"/><circle cx="75" cy="20" r="4" fill="#d62f1f"/></svg>';
+        if (document.body.contains(box)) box.appendChild(s);
+        setTimeout(() => s.remove(), 4500);
+      }, 750);
+    }, k * 350));
+  }
+  function wheelDone() {
+    const w = S.wheel;
+    wheelT.forEach(clearTimeout); wheelT = [];
+    S.wheel = null;
+    S.phase = 'scoreboard';
+    save(); render(); sendState();
+    if (w?.prev === 'scoreboard' || w?.prev === 'reveal') Sound.track(scoreTrack());
+  }
+  // rad-effecten op de volgende vraag (niet bij polls)
+  function applyWheelFlags(res, q) {
+    if (q.type === 'poll') return;
+    players().forEach(p => {
+      const r = res[p.id];
+      if (!r) return;
+      if (p.wheelDouble) { const extra = (r.points || 0) + (r.bonus || 0); p.score += extra; p.last = (p.last || 0) + extra; r.points = (r.points || 0) + extra; r.wheel = 'dubbel'; delete p.wheelDouble; }
+      if (p.wheelPenalty) { if (!r.correct && !r.author) { const pen = Math.min(p.wheelPenalty, Math.max(0, p.score)); p.score -= pen; p.last = (p.last || 0) - pen; r.penalty = pen; } delete p.wheelPenalty; }
+    });
   }
 
   // ---------- Trailer bij de start ----------
@@ -1712,6 +1884,7 @@
     Sound.stopClock();
     if (mediaEl) { try { mediaEl.pause(); } catch (e) { } mediaEl = null; }
     if (trailerEl) { try { trailerEl.pause(); } catch (e) { } trailerEl = null; }
+    wheelT.forEach(clearTimeout); wheelT = [];
     if (yt.player) { try { yt.player.pauseVideo(); yt.player.mute(); } catch (e) { } }
     yt.mode = 'idle'; yt.id = null;
     hideDock();
@@ -1733,6 +1906,7 @@
     if (e.target.matches('input, textarea, select') || $('.modal') || $('#fame')) return;
     if (isBuzz() && S.buzz.turn && (e.key === 'g' || e.key === 'f')) return judge(e.key === 'g');
     if (e.key === 'p') return togglePause();
+    if (S.phase === 'wheel' && (e.key === 'g' || e.key === 'f')) return wheelJudge(e.key === 'g');
     if (e.target.matches('button, a, summary')) return;
     if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight') { e.preventDefault(); primary(); }
   });

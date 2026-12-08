@@ -117,14 +117,14 @@
     if (editing) return;
     const s = st;
     const b = s.phase === 'question' && s.buzz;
-    const key = [s.phase, s.qi, answeredQi === s.qi, !!s.paused, s.reactions !== false, s.phase === 'lobby' ? (s.players || []).map(p => p.id + p.nick).join() + (s.prompts || []).join() : '', b ? [b.turn === pid, b.order.indexOf(pid), b.out.includes(pid), !!b.turn].join(',') : ''].join('|');
+    const key = [s.phase, s.qi, answeredQi === s.qi, !!s.paused, s.reactions !== false, s.wheel ? [s.wheel.step, s.wheel.resolved, s.wheel.outcome].join('/') : '', s.phase === 'lobby' ? (s.players || []).map(p => p.id + p.nick).join() + (s.prompts || []).join() : '', b ? [b.turn === pid, b.order.indexOf(pid), b.out.includes(pid), !!b.turn].join(',') : ''].join('|');
     if (key === lastKey) { const el = $('#pscore'); if (el) el.textContent = me()?.score ?? 0; return; }
     lastKey = key;
     clearInterval(clock);
     document.body.className = 'phone';
     if (s.paused) return screen(`<h1 class="ptitle huge">Pauze</h1><p class="muted">De quizmaster heeft het spel even stilgezet.</p>`, 'pcenter');
     const views = { lobby: vLobby, intro: vIntro, question: vQuestion, reveal: vReveal, scoreboard: vScore, podium: vPodium,
-      video: vVideo, suspense: vSuspense, awards: vPodium, trailer: vTrailer };
+      video: vVideo, suspense: vSuspense, awards: vPodium, trailer: vTrailer, wheel: vWheel };
     (views[s.phase] || vLobby)();
   }
 
@@ -222,6 +222,19 @@
     screen(`<p class="muted">Vraag ${st.qi + 1} van ${st.total}</p>
       <h1 class="ptitle">${st.q?.media_type === 'audio' ? 'Luister goed!' : 'Kijk naar de tv'}</h1>
       <p class="pq">${st.q?.media_type === 'audio' ? 'Er speelt een muziekfragment.' : 'Er speelt een filmpje. Let goed op!'}</p>`, 'pcenter');
+  }
+
+  function vWheel() {
+    const w = st.wheel || {};
+    if (w.step !== 'result') { screen(`<h1 class="ptitle huge">🎡</h1><h1 class="ptitle">Het rad draait…</h1><p class="muted">${w.step === 'task' && w.name ? `${esc(w.name)} is aan de beurt!` : 'Wie is er aan de beurt?'}</p>`, 'pcenter'); return; }
+    const t = w.task || {}, mine = w.pid === pid;
+    const choose = mine && !w.resolved && (t.kind === 'slachtoffer' || t.kind === 'compliment');
+    screen(`<p class="muted">${mine ? 'Jij bent aan de beurt!' : `${esc(w.name)} is aan de beurt`}</p>
+      <h1 class="ptitle">${esc(t.label || '')}</h1><p class="psub">${esc(t.text || '')}</p>
+      ${w.outcome ? `<p class="woutcome">${esc(w.outcome)}</p>` : ''}
+      ${choose ? `<p>${t.kind === 'slachtoffer' ? 'Kies je slachtoffer:' : 'Wie krijgt je compliment?'}</p><div class="pollbtns">${(st.ranks || []).filter(r => r.id !== pid).map(r => `<button class="pbtn plist" data-wp="${esc(r.id)}">${esc(r.name)}</button>`).join('')}</div>` : ''}`, `pcenter ${mine ? 'result good' : ''}`);
+    if (mine && !w.resolved) navigator.vibrate?.([80, 40, 80]);
+    $$('[data-wp]').forEach(b => b.onclick = () => { send('wheelpick', { id: pid, target: b.dataset.wp }); $$('[data-wp]').forEach(x => x.disabled = true); });
   }
 
   function vTrailer() {
@@ -415,7 +428,8 @@
     const before = st.prevRanks?.[pid], now = (st.ranks || []).find(p => p.id === pid)?.rank;
     const moved = before && now && before !== now ? `<p class="rankmove">${before > now ? `Je stijgt ${before - now} ${before - now === 1 ? 'plek' : 'plekken'}!` : `Je zakt ${now - before} ${now - before === 1 ? 'plek' : 'plekken'}`}</p>` : '';
     const streak = r?.correct && r.streak >= 2 ? `<p class="streak">Reeks van ${r.streak}!${r.bonus ? ` (+${r.bonus} bonus)` : ''}</p>` : '';
-    screen(`<h1 class="ptitle huge">${title}</h1><p class="psub">${sub}</p>${streak}<p class="place">${placeLine()}</p>${moved}`, `pcenter result ${cls}`);
+    const wnote = r?.wheel === 'dubbel' ? '<p class="small">🎡 Dubbele punten door het rad!</p>' : r?.penalty ? `<p class="small">🎡 Straf van het rad: −${r.penalty}</p>` : '';
+    screen(`<h1 class="ptitle huge">${title}</h1><p class="psub">${sub}</p>${wnote}${streak}<p class="place">${placeLine()}</p>${moved}`, `pcenter result ${cls}`);
     if (r?.correct) { Sound.correct(); navigator.vibrate?.([80, 40, 80]); }
     else { Sound.wrong(); navigator.vibrate?.(250); }
   }

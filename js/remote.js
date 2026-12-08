@@ -44,7 +44,7 @@
   }
 
   const PH = { setup: 'Startscherm', lobby: 'Wachten op spelers', video: 'Fragment speelt', intro: 'Vraag komt eraan', question: 'Vraag loopt',
-    suspense: 'Spanning…', reveal: 'Antwoord', scoreboard: 'Tussenstand', podium: 'Eindstand', awards: 'Oorkondes', trailer: 'Trailer' };
+    suspense: 'Spanning…', reveal: 'Antwoord', scoreboard: 'Tussenstand', podium: 'Eindstand', awards: 'Oorkondes', trailer: 'Trailer', wheel: 'Rad van fortuin' };
 
   function render() {
     if (!key) {
@@ -89,8 +89,18 @@
         if (s.buzz.queue.length) ctl += `<p class="small muted">In de rij: ${s.buzz.queue.map(esc).join(', ')}</p>`;
         if (s.buzz.out.length) ctl += `<p class="small muted">Fout: ${s.buzz.out.map(esc).join(', ')}</p>`;
       } else if (s.phase === 'question') ctl = `<p class="muted">${answered} van ${s.players.length} geantwoord</p><button class="btn big" data-c="reveal">Tijd stoppen</button>`;
-      else if (s.phase === 'reveal') ctl = `<button class="btn big" data-c="primary">${q?.type === 'poll' ? 'Volgende vraag' : 'Naar de tussenstand'}</button>`;
-      else if (s.phase === 'scoreboard') ctl = `${rankList(s.ranks)}<button class="btn big" data-c="primary">${s.qi >= s.total - 1 ? 'Naar de uitslag' : 'Volgende vraag'}</button>`;
+      else if (s.phase === 'reveal') ctl = `<button class="btn big" data-c="primary">${q?.type === 'poll' ? 'Volgende vraag' : 'Naar de tussenstand'}</button>${wheelCtl(s)}`;
+      else if (s.phase === 'scoreboard') ctl = `${rankList(s.ranks)}<button class="btn big" data-c="primary">${s.qi >= s.total - 1 ? 'Naar de uitslag' : 'Volgende vraag'}</button>${wheelCtl(s)}`;
+      else if (s.phase === 'wheel') {
+        const w = s.wheel || {}, t = w.task || {};
+        if (w.step !== 'result') ctl = `<p class="rq">🎡 Het rad draait…</p>${w.step === 'task' ? `<p>${esc(w.name)} is aan de beurt</p>` : ''}`;
+        else {
+          ctl = `<div class="rturn"><span class="muted small">${esc(w.name)}</span><b>${esc(t.label || '')}</b></div><p>${esc(t.text || '')}</p>${w.outcome ? `<p class="ranswer"><span>Uitkomst</span>${esc(w.outcome)}</p>` : ''}`;
+          if (!w.resolved && t.kind === 'doe') ctl += `<div class="rjudge"><button class="btn big good" data-c="wheelOk">Gelukt</button><button class="btn big bad" data-c="wheelNo">Niet gelukt</button></div>`;
+          else if (!w.resolved && (t.kind === 'slachtoffer' || t.kind === 'compliment')) ctl += `<p class="muted small">${esc(w.name)} kiest op de telefoon. Of kies hier:</p>${(s.pids || []).filter(x => x.name !== w.name).map(x => `<button class="btn ghost" data-wp="${esc(x.id)}">${esc(x.name)}</button>`).join('')}`;
+          else ctl += '<button class="btn big" data-c="primary">Verder</button>';
+        }
+      }
       else ctl = `<p class="muted">${esc(PH[s.phase] || '')}</p>`;
       main = `<section class="card">
         <p class="muted small">${q?.round ? esc(q.round) + ' · ' : ''}${s.qi >= 0 ? `Vraag ${s.qi + 1} van ${s.total}` : 'Start'}${s.phase === 'question' ? ` · <b id="rtime"></b>s` : ''}</p>
@@ -112,6 +122,11 @@
     set(`<header class="pbar"><span class="pname">Quizmaster</span><span class="rstat"><i class="dot ${tvOk ? 'ok' : 'bad'}"></i>${tvOk ? esc(PH[s.phase] || '') : 'tv niet bereikbaar'}${s.paused ? ' · pauze' : ''}</span></header>
       <main class="pmain rmain">${main}</main>${tools}${sheet}`);
   }
+  let wheelSel = '';
+  function wheelCtl(s) {
+    return `<div class="rwheel"><select id="rwp" aria-label="Voor wie draai je het rad?"><option value="">Rad kiest een speler</option>${(s.pids || []).map(p => `<option value="${esc(p.id)}" ${p.id === wheelSel ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+      <button class="btn" id="rwheel">🎡 Draai het rad</button></div>`;
+  }
   function rankList(r) {
     if (!r || !r.length) return '';
     return `<ol class="rranks">${r.map(p => `<li><span>${esc(p.name)}</span><b>${p.score}</b>${p.last ? `<small>+${p.last}</small>` : ''}</li>`).join('')}</ol>`;
@@ -128,6 +143,9 @@
     });
     const rq = $('#rquiz');
     if (rq) rq.onchange = () => cmd('choose', { quiz: rq.value });
+    const rw = $('#rwheel');
+    if (rw) { rw.onclick = () => { cmd('wheel', { quiz: $('#rwp').value || null }); wheelSel = ''; }; $('#rwp').onchange = e => { wheelSel = e.target.value; }; }
+    $$('[data-wp]').forEach(b => b.onclick = () => cmd('wheelpick', { quiz: b.dataset.wp }));
     const rs = $('#rstop');
     if (rs) rs.onclick = () => { confirmStop = true; render(); };
     const rc = $('#rcancel');

@@ -296,6 +296,7 @@ window.Sound = (() => {
   }
   const fx = {
     join: () => { if (!init()) return; if (playBuf('pop', { vol: 1 })) return; const t = ctx.currentTime + 0.01; bell(N('G5'), t, 0.7, 0.14); bell(N('D6'), t + 0.08, 0.7, 0.1); },
+    click: () => { if (!init()) return; osc('square', 1900, ctx.currentTime + 0.005, 0.03, 0.06); },
     tick: () => { if (!init() || buffers.klok) return; osc('square', 1500, ctx.currentTime + 0.01, 0.05, 0.05); },
     whoosh: () => {
       if (!init()) return;

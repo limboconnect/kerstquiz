@@ -150,3 +150,7 @@ Klik in de lobby op **🤖 Proefspel met nep-spelers** (ook op de afstandsbedien
 ## Trailer
 
 `video/trailer.mp4` speelt als je op **Start quiz** drukt (uit te zetten op het startscherm van de tv). Muziek: "Dark Mystery Trailer" van AlexGrohl (Pixabay Content License).
+
+## Rad van fortuin
+
+Bij het antwoord of de tussenstand staat de knop **🎡 Draai het rad** (ook op de afstandsbediening, waar je eventueel zelf de speler kiest). Het rad kiest eerst een speler en dan een opdracht. Opdrachten bewerk je in het beheer; ze worden opgeslagen in Supabase Storage als `config/rad.json`.

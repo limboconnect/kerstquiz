@@ -121,6 +121,11 @@
         <p id="musstat" class="muted small"></p>
       </section>
       <section class="card">
+        <h2>🎡 Rad van fortuin</h2>
+        <p class="muted small">Het rad draai je tijdens het spel bij het antwoord of de tussenstand. Hier bepaal je welke opdrachten erop staan.</p>
+        <button class="btn ghost" id="wheeledit">Opdrachten bewerken</button>
+      </section>
+      <section class="card">
         <h2>Hall of fame</h2>
         ${games == null ? '<p class="muted small">Voer het laatste stuk van <b>setup.sql</b> uit om gespeelde spellen te bewaren.</p>'
           : games.length ? `<p class="muted small">Elk spel dat tot het podium komt, wordt hier bewaard. Proefspelletjes kun je weghalen.</p>
@@ -190,6 +195,7 @@
       loadList();
     });
     $$('[data-down]').forEach(b => b.onclick = () => move(Number(b.dataset.down), 1));
+    $('#wheeledit').onclick = () => renderWheelEditor();
     $$('[data-gdel]').forEach(b => b.onclick = async () => {
       if (!confirm('Dit spel uit de hall of fame verwijderen?')) return;
       const { error } = await sb.from('games').delete().eq('id', b.dataset.gdel);
@@ -526,6 +532,47 @@
   }
 
   // ---------- Vragenpakketten ----------
+  // ---------- Rad van fortuin: opdrachten bewerken ----------
+  let wheelList = null;
+  async function renderWheelEditor(msg = '') {
+    if (!wheelList) {
+      const saved = await KQWheel.loadAll(sb, cfg.bucket);
+      wheelList = (saved || KQWheel.DEFAULT).map(t => ({ on: true, ...t }));
+    }
+    const K = KQWheel.KINDS;
+    app.innerHTML = `<main class="admin narrow">
+      <h1 class="title">🎡 Rad van fortuin</h1>
+      <p class="muted">Elke regel is een vak op het rad. Het korte woord staat op het rad, de opdracht verschijnt groot op de tv.</p>
+      <section class="card">
+        ${wheelList.map((t, i) => `<div class="wrow">
+          <label class="chk"><input type="checkbox" data-won="${i}" ${t.on !== false ? 'checked' : ''} aria-label="Aan"></label>
+          <input data-wl="${i}" value="${esc(t.label || '')}" maxlength="14" placeholder="Op het rad" aria-label="Kort woord">
+          <input data-wt="${i}" value="${esc(t.text || '')}" maxlength="140" placeholder="Opdracht" aria-label="Opdracht">
+          <select data-wk="${i}" aria-label="Soort">${Object.entries(K).map(([k, v]) => `<option value="${k}" ${t.kind === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+          <input data-wp="${i}" type="number" min="0" max="2000" step="50" value="${Number(t.pts) || 0}" aria-label="Punten">
+          <button class="btn ghost sm danger" data-wdel="${i}" aria-label="Verwijderen">✕</button>
+        </div>`).join('')}
+        <button class="btn ghost" id="wadd">+ Opdracht toevoegen</button>
+      </section>
+      ${msg ? `<p class="${msg.startsWith('Opgeslagen') ? 'ok' : 'warn'}">${esc(msg)}</p>` : ''}
+      <div class="row wrap"><button class="btn big" id="wsave">Opslaan</button><button class="btn ghost" id="wreset">Standaardlijst terugzetten</button><button class="btn ghost" id="wback">Terug</button></div>
+    </main>`;
+    const read = () => { wheelList = wheelList.map((t, i) => ({ label: $(`[data-wl="${i}"]`).value.trim(), text: $(`[data-wt="${i}"]`).value.trim(), kind: $(`[data-wk="${i}"]`).value, pts: Number($(`[data-wp="${i}"]`).value) || 0, on: $(`[data-won="${i}"]`).checked })); };
+    $('#wadd').onclick = () => { read(); wheelList.push({ label: '', text: '', kind: 'doe', pts: 200, on: true }); renderWheelEditor(); };
+    $$('[data-wdel]').forEach(b => b.onclick = () => { read(); wheelList.splice(Number(b.dataset.wdel), 1); renderWheelEditor(); });
+    $('#wback').onclick = () => { wheelList = null; renderList(); };
+    $('#wreset').onclick = () => { if (confirm('De standaardopdrachten terugzetten? Je eigen wijzigingen verdwijnen na Opslaan.')) { wheelList = KQWheel.DEFAULT.map(t => ({ on: true, ...t })); renderWheelEditor('Standaardlijst teruggezet. Klik op Opslaan om te bewaren.'); } };
+    $('#wsave').onclick = async () => {
+      read();
+      const list = wheelList.filter(t => t.text);
+      if (list.filter(t => t.on).length < 2) return renderWheelEditor('Zet minstens 2 opdrachten aan.');
+      list.forEach(t => { if (!t.label) t.label = t.text.split(' ').slice(0, 2).join(' ').slice(0, 14); });
+      const { error } = await KQWheel.save(sb, cfg.bucket, list);
+      wheelList = list;
+      renderWheelEditor(error ? 'Opslaan mislukt: ' + error.message : 'Opgeslagen. Ververs de tv-pagina om de nieuwe lijst te gebruiken.');
+    };
+  }
+
   function renderPacks(msg = '') {
     const P = KQPacks.PACKS;
     app.innerHTML = `<main class="admin narrow">
