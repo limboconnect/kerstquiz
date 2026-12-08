@@ -1323,6 +1323,7 @@
       a.parentElement.classList.remove('bump'); void a.offsetWidth; a.parentElement.classList.add('bump');
     }
     $$('[data-who]').forEach(el => el.classList.toggle('on', isDone(el.dataset.who)));
+    if (S.phase === 'lobby') fitScreen();
     updateListTiles();
     updateSelfieTiles();
   }
@@ -1348,7 +1349,27 @@
     r();
     showPause();
     sendRemote();
+    fitScreen();
   }
+
+  // Past het scherm niet (bijv. veel spelers of een lange vraag)? Dan alles iets kleiner maken in plaats van scrollen.
+  let fitRaf = null;
+  function fitScreen() {
+    cancelAnimationFrame(fitRaf);
+    fitRaf = requestAnimationFrame(() => {
+      const m = document.querySelector('#app > main');
+      if (!m) return;
+      m.style.zoom = ''; m.style.minHeight = '';
+      const h = m.scrollHeight, vh = window.innerHeight;
+      if (h > vh + 2) {
+        const z = Math.max(0.55, vh / h);
+        m.style.zoom = z;
+        m.style.minHeight = (vh / z) + 'px';
+      }
+      document.documentElement.style.overflow = 'hidden';
+    });
+  }
+  window.addEventListener('resize', fitScreen);
 
   async function renderSetup() {
     app.innerHTML = `<main class="setup"><h1 class="title">🏆 De Slimste Lemmens</h1><p class="muted">Vragen laden…</p></main>`;
@@ -1437,7 +1458,7 @@
           ${S.demo ? '<p class="muted small">Voorbeeldvragen actief</p>' : ''}
         </div>
       </section>
-      <section class="chips">${list.length ? list.map((p, i) => `<button class="pcard ${Date.now() - (p.fresh || 0) < 2500 ? 'fresh' : ''}" style="--tilt:${((i * 37) % 9) - 4}deg" data-kick="${esc(p.id)}" title="Klik om te verwijderen">${av(p.id)}<span>${esc(p.name)}</span>${p.nick ? `<em class="nick">${esc(p.nick)}</em>` : ''}${prompts().length ? `<small class="saidbadge ${saidCount(p.id) >= prompts().length ? 'done' : ''}">✍️ ${saidCount(p.id)}/${prompts().length}</small>` : ''}</button>`).join('') : '<p class="muted">Wachten op spelers…</p>'}</section>
+      <section class="chips ${list.length > 6 ? 'many' : ''}">${list.length ? list.map((p, i) => `<button class="pcard ${Date.now() - (p.fresh || 0) < 2500 ? 'fresh' : ''}" style="--tilt:${((i * 37) % 9) - 4}deg" data-kick="${esc(p.id)}" title="Klik om te verwijderen">${av(p.id)}<span>${esc(p.name)}</span>${p.nick ? `<em class="nick">${esc(p.nick)}</em>` : ''}${prompts().length ? `<small class="saidbadge ${saidCount(p.id) >= prompts().length ? 'done' : ''}">✍️ ${saidCount(p.id)}/${prompts().length}</small>` : ''}</button>`).join('') : '<p class="muted">Wachten op spelers…</p>'}</section>
       <footer class="tvfoot"><span class="count">${list.length} ${list.length === 1 ? 'speler' : 'spelers'}</span>
         <span class="row"><button class="btn ghost" data-act="bots" title="7 nep-spelers die zelf meespelen, om alles te testen">${bots().length ? 'Nep-spelers weghalen' : '🤖 Proefspel met nep-spelers'}</button>
         <button class="btn big" data-act="primary" ${list.length ? '' : 'disabled'}>Start quiz</button></span></footer>
@@ -1550,7 +1571,7 @@
         <div class="answered"><span id="answered">${doneIds().length}</span><small>${q.type === 'selfie' ? (S.selfie?.stage === 'vote' ? 'stemmen' : "foto's") : q.type === 'draw' ? 'geraden' : 'antwoorden'}</small></div>
       </div>
       ${body}
-      <footer class="tvfoot"><div class="who">${players().map(p => `<span class="wchip ${isDone(p.id) ? 'on' : ''} ${cur().type === 'draw' && p.id === cur().drawer ? 'drawer' : ''}" data-who="${esc(p.id)}">${av(p.id, 'sm')}${esc(p.name)}</span>`).join('')}</div>
+      <footer class="tvfoot"><div class="who ${players().length > 6 ? 'many' : ''}">${players().map(p => `<span class="wchip ${isDone(p.id) ? 'on' : ''} ${cur().type === 'draw' && p.id === cur().drawer ? 'drawer' : ''}" data-who="${esc(p.id)}">${av(p.id, 'sm')}${esc(p.name)}</span>`).join('')}</div>
         ${bz && S.buzz.turn ? '<span class="row"><button class="btn good" data-act="judgeOk">Goed (G)</button><button class="btn bad" data-act="judgeNo">Fout (F)</button></span>' : `<button class="btn ghost" data-act="reveal">${bz ? 'Niemand weet het' : 'Tijd stoppen'}</button>`}</footer>
     </main>`;
     bindCommon();

@@ -191,7 +191,7 @@
       <p class="muted">Wacht tot de quizmaster begint.</p>
       ${others.length ? `<section class="snowbox"><p><b>Sneeuwballengevecht!</b> Tik op een naam om te gooien.</p>
         <div class="snowbtns">${others.map(p => `<button data-snow="${esc(p.id)}">❄️ ${esc(p.name)}</button>`).join('')}</div></section>` : ''}
-      <button class="btn ghost" id="chav">Avatar wijzigen</button>`, 'pcenter');
+      <button class="btn ghost" id="chav">Avatar wijzigen</button>`, `pcenter ${others.length > 4 ? 'many' : ''}`);
     const si = $('#si');
     if (si) {
       si.value = keep; if (hadFocus) si.focus();
@@ -478,7 +478,7 @@
     if (sf.stage === 'vote') {
       if (answeredQi === qi) { screen(`<h1 class="ptitle">Gestemd!</h1><p class="muted">Benieuwd wie er wint…</p>`, 'pcenter'); return; }
       screen(`${head}<p class="pq small">Welke foto is het leukst? Kijk ook op de tv.</p>
-        <div class="pvote">${sf.order.map((id, i) => { const src = id === pid ? mySelfie.img : photos.map[id];
+        <div class="pvote ${sf.order.length > 4 ? 'many' : ''}">${sf.order.map((id, i) => { const src = id === pid ? mySelfie.img : photos.map[id];
           return `<button class="pvbtn" data-a="${i}" ${id === pid ? 'disabled' : ''}>${src ? `<img src="${src}" alt="">` : ''}<b>${i + 1}</b>${id === pid ? '<span>Jouw foto</span>' : ''}</button>`; }).join('')}</div>`, 'pq-screen');
       $$('[data-a]').forEach(b => b.onclick = () => answer(Number(b.dataset.a)));
     } else {

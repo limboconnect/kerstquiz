@@ -767,3 +767,21 @@ p.dword { font-size: 2.4em; font-weight: 800; margin: .2em 0; }
 .selfiegrid.result figcaption { white-space: nowrap; }
 .selfiegrid.result figcaption b, .selfiegrid.result figcaption small { display: block; overflow: hidden; text-overflow: ellipsis; }
 .selfiegrid.result figcaption small { font-weight: 600; color: var(--gold); font-size: .85em; }
+
+/* ---------- Veel spelers: alles past op één scherm ---------- */
+.scoreboard .board li { padding-top: 1.3vh; padding-bottom: 1.3vh; font-size: min(1.5em, 3.4vh); }
+.scoreboard .board { gap: 1.1vh; }
+.chips.many { gap: 12px; min-height: 0; }
+.chips.many .pcard { font-size: .85em; padding: 10px 10px 8px; gap: 5px; }
+.chips.many .pcard .av { width: 4.2em; height: 4.2em; }
+.who.many { gap: 6px; max-width: 80%; }
+.who.many .wchip { padding: 4px 10px; font-size: .85em; }
+.pollbars li { padding-top: .8vh; padding-bottom: .8vh; }
+.pmain.many .bigav { width: 96px; height: 96px; margin-bottom: 2px; }
+.pmain.many .ptitle { margin: .2em 0; }
+.pmain.many .snowbox { padding: 10px; }
+.pmain.many .snowbtns { gap: 6px; }
+.pmain.many .snowbtns button { padding: 8px 12px; font-size: .92em; }
+.pvote.many { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pvote.many .pvbtn b { width: 1.5em; height: 1.5em; font-size: 1em; }
+.pvote.many .pvbtn span { font-size: .72em; padding: 4px; }
