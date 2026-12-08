@@ -250,6 +250,33 @@ window.KQPacks = (() => {
     ws('Wat is je grootste ergernis tijdens de feestdagen?')
   ];
 
+  // ---------- Tekenen: één speler tekent, de rest raadt ----------
+  const dr = (...words) => ({ type: 'draw', text: 'Wat wordt er getekend?', answers: [], correct: words, time_limit: 90 });
+  PACKS['Tekenen'] = [
+    dr('Kerstboom', 'Kerstden', 'Boom'), dr('Sneeuwpop', 'Sneeuwman'), dr('Rendier', 'Eland', 'Hert'), dr('Kerstman', 'Santa', 'Santa Claus'),
+    dr('Cadeau', 'Cadeautje', 'Pakje', 'Kado'), dr('Kaars', 'Kaarsje'), dr('Engel', 'Engeltje'), dr('Arrenslee', 'Slee', 'Slee van de kerstman'),
+    dr('Zuurstok', 'Zuurstokken'), dr('Sneeuwvlok', 'Sneeuwvlokje'), dr('Kerstbal', 'Kerstballen', 'Bal'), dr('Schaatsen', 'Schaats', 'Schaatser'),
+    dr('Pinguïn', 'Pinguin'), dr('Iglo'), dr('Oliebol', 'Oliebollen'), dr('Vuurwerk'), dr('Kerstmuts', 'Muts'), dr('Open haard', 'Haard', 'Openhaard'),
+    dr('Vlaai', 'Limburgse vlaai', 'Taart'), dr('Molen', 'Windmolen'), dr('Fiets'), dr('Klomp', 'Klompen'), dr('Tulp', 'Tulpen'), dr('Giraf', 'Giraffe')
+  ];
+
+  // ---------- Selfie-opdrachten: iedereen maakt een foto, daarna stemmen ----------
+  const sf = text => ({ type: 'selfie', text, answers: [], correct: [], time_limit: 60 });
+  PACKS['Selfie-opdrachten'] = [
+    sf('Trek je beste kerstgezicht'),
+    sf('Doe de Kerstman na'),
+    sf('Maak een selfie met iets roods'),
+    sf('Laat je meest verbaasde gezicht zien'),
+    sf('Doe een rendier na'),
+    sf('Jouw gezicht als je de rekening van het kerstdiner ziet'),
+    sf('Poseer als een echte filmster'),
+    sf('Laat je beste Vastelaovend-gezicht zien'),
+    sf('Maak een selfie met de mooiste kerstversiering in de kamer'),
+    sf('Trek het gezicht van iemand die net een sok als cadeau krijgt'),
+    sf('Maak een foto samen met de quizmaster'),
+    sf('Doe je beste imitatie van een standbeeld')
+  ];
+
   // ---------- Limburg & Limburgs ----------
   const img = (item, name) => ({ ...item, image_url: 'img/pack/' + name + '.svg' });
   PACKS['Limburg & Limburgs'] = [
@@ -492,6 +519,11 @@ window.KQPacks = (() => {
       q('Hoeveel inwoners heeft de provincie Limburg ongeveer?', '1,1 miljoen', '600.000', '2 miljoen', '850.000')
     ]
   };
+  HARD['Tekenen'] = [
+    dr('Kerststal', 'Stal', 'Kribbe'), dr('Adventskrans', 'Krans', 'Kerstkrans'), dr('Notenkraker'), dr('Kerstmarkt'), dr('Sneeuwschuiver', 'Sneeuwschep', 'Schep'),
+    dr('Glühwein', 'Gluhwein', 'Bisschopswijn'), dr('Peperkoekhuisje', 'Peperkoeken huisje', 'Snoephuisje'), dr('Drie Koningen', 'Driekoningen', 'Wijzen uit het oosten'),
+    dr('Elfstedentocht', 'Elfsteden'), dr('Carnavalsoptocht', 'Optocht', 'Carnaval'), dr('Kerstdiner', 'Diner'), dr('Sneeuwbalgevecht', 'Sneeuwballen')
+  ];
   // muziek, series en films: moeilijkere vragen bij dezelfde fragmenten
   HARD['Muziek (YouTube)'] = SONGS.filter(x => x[2]).map(([artist, song, year, id]) => ({ ...num(`In welk jaar precies kwam "${song}" van ${artist} uit?`, year, 1950, 2020, 0), video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 40, video_end: 60, media_type: 'audio' }));
   HARD['Jaren 80 muziek (YouTube)'] = SONGS80.filter(x => x[2]).map(([artist, song, year, id]) => ({ ...num(`In welk jaar precies kwam "${song}" van ${artist} uit?`, year, 1978, 1992, 0), video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 40, video_end: 60, media_type: 'audio' }));

@@ -154,3 +154,8 @@ Klik in de lobby op **🤖 Proefspel met nep-spelers** (ook op de afstandsbedien
 ## Rad van fortuin
 
 Bij het antwoord of de tussenstand staat de knop **🎡 Draai het rad** (ook op de afstandsbediening, waar je eventueel zelf de speler kiest). Het rad kiest eerst een speler en dan een opdracht. Opdrachten bewerk je in het beheer; ze worden opgeslagen in Supabase Storage als `config/rad.json`.
+
+## Tekenronde en selfie-opdracht
+- **Tekenen**: een willekeurige speler (iedereen om de beurt) krijgt een woord op zijn telefoon en tekent het. De tekening verschijnt live op de tv en op de telefoons; de rest typt wat het is. Foute gokken zweven over de tv, "Bijna!" bij een gok die er dichtbij zit. Raden tot 1000 punten (sneller = meer), tekenaar 250 per goede rader.
+- **Selfie-opdracht**: iedereen maakt een foto bij de opdracht, daarna stemt iedereen (niet op zichzelf) op de leukste. 250 punten per stem. Foto's gaan alleen via het live-kanaal naar de tv en worden nergens opgeslagen.
+- Pakketten: "Tekenen" (makkelijk + moeilijk) en "Selfie-opdrachten".

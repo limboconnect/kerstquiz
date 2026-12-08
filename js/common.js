@@ -49,6 +49,49 @@
     });
   }
 
+  // Bijna goed (voor de tekenronde): 2 tikfouten of een stuk van het woord
+  function isClose(value, accepted) {
+    const v = norm(value);
+    if (!v) return false;
+    return (accepted || []).some(a => { const n = norm(a); return n.length > 3 && (lev(n, v) <= 2 || (v.length >= 4 && n.includes(v))); });
+  }
+
+  // Tekenblok: coördinaten 0..1000 × 0..750, gedeeld door tv en telefoons
+  const PAD_W = 1000;
+  function padSize(cv) {
+    const w = cv.getBoundingClientRect().width, d = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.max(10, Math.round(w * d)); cv.height = Math.round(cv.width * 0.75);
+  }
+  function padLine(ctx, st, from, k) {
+    const p = st.p;
+    if (p.length < 2) return;
+    ctx.strokeStyle = st.c; ctx.lineWidth = st.w * k; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    let i = Math.max(0, from - 2);
+    ctx.moveTo(p[i] * k, p[i + 1] * k);
+    if (p.length === 2) ctx.lineTo(p[0] * k + 0.01, p[1] * k);
+    for (i += 2; i < p.length; i += 2) ctx.lineTo(p[i] * k, p[i + 1] * k);
+    ctx.stroke();
+  }
+  function padDraw(cv, strokes) {
+    if (!cv) return;
+    const ctx = cv.getContext('2d'), k = cv.width / PAD_W;
+    ctx.fillStyle = '#fffdf7'; ctx.fillRect(0, 0, cv.width, cv.height);
+    (strokes || []).forEach(st => padLine(ctx, st, 0, k));
+  }
+  // nieuw stukje lijn binnen: bewaren en meteen tekenen
+  function padAdd(cv, strokes, m) {
+    if (!m || !Array.isArray(m.p) || m.p.length > 600 || !/^#[0-9a-f]{3,8}$/i.test(m.c || '') || !(m.w > 0 && m.w <= 60)) return false;
+    const pts = m.p.map(Number).filter(n => isFinite(n)).map(n => Math.max(0, Math.min(PAD_W, Math.round(n))));
+    let st = strokes.find(x => x.s === m.s);
+    const from = st ? st.p.length : 0;
+    if (!st) { st = { s: m.s, c: m.c, w: Number(m.w), p: [] }; strokes.push(st); }
+    st.p.push(...pts);
+    if (cv) padLine(cv.getContext('2d'), st, from, cv.width / PAD_W);
+    return true;
+  }
+  const wordMask = w => String(w || '').toUpperCase().replace(/[^\s\-]/g, '_').split('').join(' ');
+
   // Opsommen: elk item kan alternatieven hebben, gescheiden door "/"
   const listItems = q => (q.correct || []).map(it => String(it).split('/').map(x => x.trim()).filter(Boolean)).filter(a => a.length);
 
@@ -69,7 +112,7 @@
     };
   }
 
-  const TYPE_LABELS = { quiz: 'Meerkeuze', truefalse: 'Waar / niet waar', slider: 'Getal raden', type: 'Antwoord typen', poll: 'Familie-poll (geen punten)', buzzer: 'Buzzer (hardop antwoorden)', list: 'Opsommen (zoveel mogelijk noemen)', whosaid: 'Wie zei dat? (antwoorden van spelers)' };
+  const TYPE_LABELS = { quiz: 'Meerkeuze', truefalse: 'Waar / niet waar', slider: 'Getal raden', type: 'Antwoord typen', poll: 'Familie-poll (geen punten)', buzzer: 'Buzzer (hardop antwoorden)', list: 'Opsommen (zoveel mogelijk noemen)', whosaid: 'Wie zei dat? (antwoorden van spelers)', draw: 'Tekenen (één speler tekent, de rest raadt)', selfie: 'Selfie-opdracht (foto maken en stemmen)' };
 
   // Voorbeeldvragen: gebruikt zolang er nog geen eigen vragen in de database staan
   const DEMO = [
@@ -91,7 +134,7 @@
   }
 
   window.KQ = {
-    sb, cfg, SHAPES, shapeSvg, esc, norm, typeMatches, normQuestion, listItems, TYPE_LABELS, DEMO, uid,
+    sb, cfg, SHAPES, shapeSvg, esc, norm, typeMatches, isClose, padSize, padDraw, padAdd, wordMask, normQuestion, listItems, TYPE_LABELS, DEMO, uid,
     $: (s, r = document) => r.querySelector(s),
     $$: (s, r = document) => Array.from(r.querySelectorAll(s))
   };

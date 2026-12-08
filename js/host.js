@@ -1,6 +1,6 @@
 // Tv-scherm: leidt het spel en houdt de score bij
 (() => {
-  const { sb, SHAPES, shapeSvg, esc, typeMatches, normQuestion, listItems, DEMO, $, $$ } = KQ;
+  const { sb, SHAPES, shapeSvg, esc, typeMatches, normQuestion, listItems, DEMO, $, $$, padSize, padDraw, padAdd, wordMask } = KQ;
   const LS = 'kq_host_v1';
   const app = $('#app');
 
@@ -14,6 +14,7 @@
   if (!rkey) { rkey = KQ.uid().replace(/-/g, '').slice(0, 16); localStorage.setItem('kq_rkey', rkey); }
   let rch = null, remoteOn = false, rT = null;
   let reactOff = localStorage.getItem('kq_react_off') === '1';
+  let selfies = {}; // selfie-foto's alleen in het geheugen, nooit opgeslagen
   let wheelTasks = KQWheel.DEFAULT.slice(), radTrack = null, radList = [], radLast = null, wclockI = null;
 
   function blank() {
@@ -59,7 +60,11 @@
       .on('broadcast', { event: 'said' }, ({ payload }) => onSaid(payload))
       .on('broadcast', { event: 'snow' }, ({ payload }) => onSnow(payload))
       .on('broadcast', { event: 'react' }, ({ payload }) => onReact(payload))
-      .on('broadcast', { event: 'guess' }, ({ payload }) => onGuess(payload))
+      .on('broadcast', { event: 'guess' }, ({ payload }) => cur()?.type === 'draw' ? onDrawGuess(payload) : onGuess(payload))
+      .on('broadcast', { event: 'stroke' }, ({ payload }) => onStroke(payload))
+      .on('broadcast', { event: 'padundo' }, ({ payload }) => onPadEdit(payload, 'undo'))
+      .on('broadcast', { event: 'padclear' }, ({ payload }) => onPadEdit(payload, 'clear'))
+      .on('broadcast', { event: 'photo' }, ({ payload }) => onPhoto(payload))
       .on('broadcast', { event: 'listdone' }, ({ payload }) => onListDone(payload))
       .on('broadcast', { event: 'sync' }, () => sendState())
       .on('presence', { event: 'sync' }, () => {
@@ -83,6 +88,7 @@
     return { type: q.type, text: q.text, image_url: q.image_url || null, answers: q.answers,
       slider_min: q.slider_min, slider_max: q.slider_max, slider_step: q.slider_step,
       said: q.type === 'whosaid' ? q.saidText : undefined,
+      drawer: q.type === 'draw' ? q.drawer : undefined, mask: q.type === 'draw' ? wordMask(q.correct[0]) : undefined,
       time_limit: q.time_limit, points: q.points, round: q.round || '', count: q.type === 'list' ? listItems(q).length : undefined, media_type: q.media_type || (q.video_url ? 'video' : null), effect: q.effect || null };
   }
   function sendState() {
@@ -97,14 +103,18 @@
       st.answered = Object.keys(S.answers);
       if (isBuzz()) st.buzz = { order: S.buzz.order, out: S.buzz.out, turn: S.buzz.turn };
     }
+    if (S.phase === 'question' && S.selfie) st.selfie = { stage: S.selfie.stage, order: S.selfie.order };
     if (S.phase === 'reveal' || S.phase === 'scoreboard') {
       st.q = publicQ(cur());
+      if (cur().type === 'draw') st.q.word = cur().correct[0];
       st.results = S.results;
       st.prevRanks = S.prevRanks || {};
     }
     if (S.phase !== 'lobby') st.ranks = ranks();
     if (S.phase === 'podium' || S.phase === 'awards') { st.awards = S.awards || {}; st.quizName = S.quizName || ''; st.date = dateStr(); }
     send('state', st);
+    // het geheime woord alleen voor de tekenaar (zijn telefoon toont het)
+    if ((S.phase === 'intro' || S.phase === 'question') && cur()?.type === 'draw') send('drawword', { id: cur().drawer, qi: S.qi, word: cur().correct[0] });
     sendRemote();
   }
 
@@ -141,7 +151,11 @@
   }
 
   function onAnswer({ id, qi, value } = {}) {
-    if (S.phase !== 'question' || qi !== S.qi || !S.players[id] || S.paused || cur().type === 'buzzer' || cur().type === 'list') return;
+    if (S.phase !== 'question' || qi !== S.qi || !S.players[id] || S.paused || ['buzzer', 'list', 'draw'].includes(cur().type)) return;
+    if (cur().type === 'selfie') {
+      const o = S.selfie?.order || [], v = Number(value);
+      if (S.selfie?.stage !== 'vote' || !(v >= 0 && v < o.length) || o[v] === id) return;
+    }
     if (!S.answers[id]) {
       S.answers[id] = { value, t: Date.now() - S.qStart };
       save();
@@ -195,6 +209,7 @@
   function nextQuestion() {
     clearTimeout(introT); clearInterval(tick);
     S.qi++;
+    selfies = {};
     if (S.qi >= S.questions.length) return podium();
     S.answers = {};
     S.results = null;
@@ -208,6 +223,8 @@
   function startIntro() {
     const cq = cur();
     if (cq.type === 'whosaid' && !pickSaid(cq)) return nextQuestion();
+    if (cq.type === 'draw') { cq.drawer = pickDrawer(); if (!cq.drawer) return nextQuestion(); }
+    if (cq.type === 'selfie' && players().length < 2) return nextQuestion();
     if (cq.type === 'poll' && cq.effect === 'players') {
       const ps = players();
       cq.answers = ps.map(p => p.name); cq.pollIds = ps.map(p => p.id);
@@ -402,6 +419,9 @@
     S.qDur = cur().time_limit * 1000;
     S.buzz = cur().type === 'buzzer' ? { order: [], out: [], turn: null, rem: 0, winner: null } : null;
     S.lists = cur().type === 'list' ? {} : null;
+    S.draw = cur().type === 'draw' ? { strokes: [], tries: {} } : null;
+    S.selfie = cur().type === 'selfie' ? { stage: 'shoot', order: [] } : null;
+    if (S.selfie) selfies = {};
     save();
     render();
     sendState();
@@ -462,6 +482,14 @@
     bots().forEach(p => {
       const at = rnd(1200, T * 0.7);
       if (q.type === 'buzzer') { if (Math.random() < 0.6) later(rnd(1500, Math.min(9000, T * 0.6)), () => still() && onBuzz({ id: p.id, qi })); return; }
+      if (q.type === 'draw') {
+        if (p.id === q.drawer) return botDraw(p.id, qi);
+        let t = rnd(3000, 9000);
+        if (Math.random() < 0.6) { later(t, () => still() && onDrawGuess({ id: p.id, qi, value: pick(['Huis', 'Kat', 'Boom', 'Geen idee', 'Auto', 'Zon']) })); t += rnd(2000, 6000); }
+        if (Math.random() < 0.75) later(Math.min(t, T * 0.85), () => still() && onDrawGuess({ id: p.id, qi, value: q.correct[0] }));
+        return;
+      }
+      if (q.type === 'selfie') { later(rnd(1500, Math.min(9000, T * 0.6)), () => still() && onPhoto({ id: p.id, qi, img: botPhoto(p) })); return; }
       if (q.type === 'list') {
         const items = listItems(q);
         let t = rnd(1500, 4000);
@@ -482,6 +510,33 @@
       else if (q.type === 'poll' || q.type === 'whosaid') { const n = q.answers.length; value = Math.floor(Math.random() * n); if (q.pollIds?.[value] === p.id) value = (value + 1) % n; }
       else return;
       later(at, () => still() && onAnswer({ id: p.id, qi, value }));
+    });
+  }
+  function botDraw(id, qi) {
+    const cols = ['#222222', '#c62828', '#1e7a46', '#2b62b8', '#8d5a2b'];
+    for (let s = 0; s < 7; s++) {
+      let x = rnd(150, 850), y = rnd(120, 630), ang = rnd(0, 6.28);
+      const c = pick(cols), w = pick([6, 6, 14]);
+      for (let k = 0; k < 4; k++) {
+        const p = [];
+        for (let j = 0; j < 6; j++) { ang += rnd(-0.6, 0.6); x = Math.max(10, Math.min(990, x + Math.cos(ang) * 22)); y = Math.max(10, Math.min(740, y + Math.sin(ang) * 22)); p.push(Math.round(x), Math.round(y)); }
+        later(1500 + s * 1400 + k * 120, () => onStroke({ id, qi, s: 'b' + s, c, w, p }));
+      }
+    }
+  }
+  function botPhoto(p) {
+    const c = document.createElement('canvas'); c.width = c.height = 360;
+    const x = c.getContext('2d');
+    x.fillStyle = `hsl(${Math.floor(rnd(0, 360))} 55% 45%)`; x.fillRect(0, 0, 360, 360);
+    x.font = '170px serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(pick(['🤪', '🎅', '🦌', '😱', '🥸', '🤩', '😎']), 180, 165);
+    x.font = 'bold 34px sans-serif'; x.fillStyle = '#fff'; x.fillText(p.name, 180, 315);
+    return c.toDataURL('image/jpeg', 0.7);
+  }
+  function botsVote() {
+    const qi = S.qi, o = S.selfie.order;
+    bots().forEach(p => {
+      const opts = o.map((_, i) => i).filter(i => o[i] !== p.id);
+      if (opts.length) later(rnd(1500, 9000), () => S.phase === 'question' && S.qi === qi && S.selfie?.stage === 'vote' && onAnswer({ id: p.id, qi, value: pick(opts) }));
     });
   }
   function botsReact() {
@@ -711,6 +766,94 @@
     });
   }
 
+  // ---------- Tekenen: één speler tekent, de rest raadt ----------
+  const isDone = id => cur()?.type === 'selfie' && S.selfie?.stage === 'shoot' ? !!selfies[id] : !!S.answers[id];
+  const doneIds = () => players().filter(p => isDone(p.id)).map(p => p.id);
+  function pickDrawer() {
+    const on = players().filter(p => isOn(p.id));
+    const pool = on.length >= 2 ? on : players();
+    if (pool.length < 2) return null;
+    S.drawCount = S.drawCount || {};
+    const min = Math.min(...pool.map(p => S.drawCount[p.id] || 0));
+    const c = pool.filter(p => (S.drawCount[p.id] || 0) === min);
+    const id = c[Math.floor(Math.random() * c.length)].id;
+    S.drawCount[id] = min + 1;
+    return id;
+  }
+  const drawing = (id, qi) => S.phase === 'question' && qi === S.qi && cur()?.type === 'draw' && id === cur().drawer && S.draw;
+  function onStroke(m = {}) {
+    if (!drawing(m.id, m.qi)) return;
+    if (S.draw.strokes.length > 400) return;
+    padAdd($('#pad'), S.draw.strokes, m);
+    if (S.players[m.id]?.bot) send('stroke', m);
+  }
+  function onPadEdit({ id, qi, s } = {}, kind) {
+    if (!drawing(id, qi)) return;
+    if (kind === 'clear') S.draw.strokes = [];
+    else S.draw.strokes = S.draw.strokes.filter(x => x.s !== s);
+    padDraw($('#pad'), S.draw.strokes);
+  }
+  function onDrawGuess({ id, qi, value } = {}) {
+    const q = cur();
+    if (S.phase !== 'question' || qi !== S.qi || q?.type !== 'draw' || !S.players[id] || id === q.drawer || S.paused || S.answers[id] || !S.draw) return;
+    value = String(value || '').trim().slice(0, 40);
+    if (!value) return;
+    S.draw.tries[id] = (S.draw.tries[id] || 0) + 1;
+    if (S.draw.tries[id] > 40) return;
+    const ok = typeMatches(value, q.correct), close = !ok && KQ.isClose(value, q.correct);
+    send('drawres', { id, qi, ok, close, value });
+    if (!ok) return floatGuess(id, value, close);
+    S.answers[id] = { value, t: Date.now() - S.qStart };
+    save(); Sound.ping(); updateLive(); sendRemote();
+    floatGuess(id, null, false);
+    const others = players().filter(p => p.id !== q.drawer);
+    const on = others.filter(p => isOn(p.id));
+    if ((on.length ? on : others).every(p => S.answers[p.id])) setTimeout(reveal, 900);
+  }
+  function floatGuess(id, value, close) {
+    const w = $('#drawwrap'); if (!w) return;
+    const d = document.createElement('div');
+    d.className = 'gbubble' + (value == null ? ' ok' : close ? ' close' : '');
+    d.innerHTML = value == null ? `✓ <b>${esc(S.players[id]?.name || '')}</b> heeft het!` : `<b>${esc(S.players[id]?.name || '')}:</b> ${esc(value)}${close ? ' 🔥' : ''}`;
+    d.style.left = (8 + Math.random() * 62) + '%';
+    w.appendChild(d);
+    setTimeout(() => d.remove(), 3200);
+  }
+
+  // ---------- Selfie-opdracht: foto maken, daarna stemmen ----------
+  function onPhoto({ id, qi, img } = {}) {
+    const q = cur();
+    if (S.phase !== 'question' || qi !== S.qi || q?.type !== 'selfie' || !S.players[id] || S.selfie?.stage !== 'shoot') return;
+    if (typeof img !== 'string' || img.length > 450000 || !/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/.test(img)) return;
+    const fresh = !selfies[id];
+    selfies[id] = img;
+    if (!S.selfie.order.includes(id)) S.selfie.order.push(id);
+    send('got', { id, qi });
+    if (S.players[id].bot) send('photo', { id, qi, img });
+    if (fresh) Sound.ping();
+    save(); updateLive(); sendRemote();
+    const on = players().filter(p => isOn(p.id));
+    if ((on.length ? on : players()).every(p => selfies[p.id])) setTimeout(() => { if (S.selfie?.stage === 'shoot' && S.qi === qi) startVote(); }, 900);
+  }
+  function updateSelfieTiles() {
+    $$('[data-sf]').forEach(el => { const ok = !!selfies[el.dataset.sf]; el.classList.toggle('in', ok); el.querySelector('b').textContent = ok ? '📸 binnen' : '…'; });
+  }
+  function startVote() {
+    const sf = S.selfie;
+    if (S.phase !== 'question' || !sf || sf.stage !== 'shoot') return;
+    const order = sf.order.filter(id => selfies[id] && S.players[id]);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    sf.order = order;
+    if (order.length < 2) { sf.stage = 'done'; return reveal(); }
+    sf.stage = 'vote';
+    S.answers = {};
+    S.qStart = Date.now(); S.qDur = 30000;
+    save(); render(); sendState();
+    Sound.whoosh();
+    startTick();
+    botsVote();
+  }
+
   // ---------- Buzzer: wie het eerst drukt, antwoordt hardop ----------
   function onBuzz({ id, qi } = {}) {
     if (!isBuzz() || qi !== S.qi || !S.players[id] || S.paused) return;
@@ -835,6 +978,8 @@
     if (q.type === 'poll') return 'Familie-poll, geen goed antwoord';
     if (q.type === 'list') return listItems(q).map(a => a[0]).join(', ');
     if (q.type === 'whosaid') return `${S.players[q.saidAuthor]?.name || '?'}: „${q.saidText || ''}”`;
+    if (q.type === 'draw') return `${q.correct[0] || ''} (tekenaar: ${S.players[q.drawer]?.name || '?'})`;
+    if (q.type === 'selfie') return S.selfie?.stage === 'vote' ? 'Stemmen op de leukste foto' : "Foto's maken";
     return (q.correct || []).join(' / ');
   }
   function sendRemote() {
@@ -894,6 +1039,7 @@
   function evaluate(q, a) {
     if (!a) return { correct: false, factor: 0 };
     if (q.type === 'whosaid') return { correct: Number(a.value) === Number(q.correct[0]), factor: 1 };
+    if (q.type === 'draw') return { correct: true, factor: 1 };
     if (q.type === 'quiz' || q.type === 'truefalse') {
       return { correct: q.correct.map(Number).includes(Number(a.value)), factor: 1 };
     }
@@ -909,6 +1055,7 @@
 
   function reveal() {
     if (S.phase !== 'question') return;
+    if (cur()?.type === 'selfie' && S.selfie?.stage === 'shoot') return startVote();
     clearInterval(tick);
     document.body.classList.remove('hurry');
     Sound.stopClock();
@@ -952,8 +1099,28 @@
       ha('reveal', { number: S.qi + 1, correct: nCorrect, answered: nAns, players: players().length, correct_ratio: Math.round(nCorrect / (players().length || 1) * 100) / 100 });
       return;
     }
+    const sfVotes = q.type === 'selfie' ? (S.selfie?.order || []).map((_, i) => Object.values(S.answers).filter(a => Number(a.value) === i).length) : [];
+    const sfMax = Math.max(0, ...sfVotes);
     for (const p of players()) {
       const a = S.answers[p.id];
+      const mult = q.points === 'none' ? 0 : q.points === 'double' ? 2 : 1;
+      if (q.type === 'draw' && p.id === q.drawer) {
+        const n = players().filter(o => o.id !== p.id && S.answers[o.id]).length;
+        const pts = Math.min(n * 250, 1000) * mult;
+        p.last = pts; p.score = (p.score || 0) + pts;
+        res[p.id] = { answered: true, correct: n > 0, points: pts, bonus: 0, streak: p.streak || 0, value: null, drew: true, n, of: players().length - 1 };
+        continue;
+      }
+      if (q.type === 'selfie') {
+        const idx = (S.selfie?.order || []).indexOf(p.id), votes = idx >= 0 ? sfVotes[idx] : 0, win = votes > 0 && votes === sfMax;
+        const pts = votes * 250 * mult;
+        p.last = pts; p.score = (p.score || 0) + pts;
+        const sx = stt(p);
+        if (idx >= 0) { nAns++; sx.answered++; }
+        if (win) { nCorrect++; sx.correct++; }
+        res[p.id] = { answered: idx >= 0, correct: win, points: pts, bonus: 0, streak: p.streak || 0, value: null, selfie: true, votes, idx };
+        continue;
+      }
       if (q.type === 'poll') {
         if (a) nAns++;
         p.last = 0;
@@ -1150,13 +1317,14 @@
       const on = players().filter(p => isOn(p.id)).length;
       el.innerHTML = `<i class="dot ${connState === 'verbonden' ? 'ok' : 'bad'}"></i>${connState === 'verbonden' ? `${on}/${n} online` : esc(connState)} · PIN ${esc(S.pin || '')}${remoteOn ? ' · afstandsbediening' : ''}`;
     }
-    const a = $('#answered');
-    if (a && a.textContent !== String(Object.keys(S.answers).length)) {
-      a.textContent = Object.keys(S.answers).length;
+    const a = $('#answered'), nDone = doneIds().length;
+    if (a && a.textContent !== String(nDone)) {
+      a.textContent = nDone;
       a.parentElement.classList.remove('bump'); void a.offsetWidth; a.parentElement.classList.add('bump');
     }
-    $$('[data-who]').forEach(el => el.classList.toggle('on', !!S.answers[el.dataset.who]));
+    $$('[data-who]').forEach(el => el.classList.toggle('on', isDone(el.dataset.who)));
     updateListTiles();
+    updateSelfieTiles();
   }
   function bindCommon() {
     const m = $('#mute');
@@ -1282,7 +1450,7 @@
 
   function qHeader() {
     const q = cur();
-    return `${q.round ? esc(q.round) + ' · ' : ''}Vraag ${S.qi + 1} van ${S.questions.length}${q.points === 'double' ? ' · <b class="gold">Dubbele punten</b>' : ''}${q.points === 'none' && q.type !== 'poll' ? ' · Oefenvraag' : ''}${q.type === 'poll' ? ' · <b class="gold">Familie-poll</b>' : ''}${q.type === 'buzzer' ? ' · <b class="gold">Buzzer-vraag</b>' : ''}${q.type === 'list' ? ' · <b class="gold">Opsommen</b>' : ''}${q.type === 'whosaid' ? ' · <b class="gold">Wie zei dat?</b>' : ''}`;
+    return `${q.round ? esc(q.round) + ' · ' : ''}Vraag ${S.qi + 1} van ${S.questions.length}${q.points === 'double' ? ' · <b class="gold">Dubbele punten</b>' : ''}${q.points === 'none' && q.type !== 'poll' ? ' · Oefenvraag' : ''}${q.type === 'poll' ? ' · <b class="gold">Familie-poll</b>' : ''}${q.type === 'buzzer' ? ' · <b class="gold">Buzzer-vraag</b>' : ''}${q.type === 'list' ? ' · <b class="gold">Opsommen</b>' : ''}${q.type === 'whosaid' ? ' · <b class="gold">Wie zei dat?</b>' : ''}${q.type === 'draw' ? ' · <b class="gold">Tekenen</b>' : ''}${q.type === 'selfie' ? ' · <b class="gold">Selfie-opdracht</b>' : ''}`;
   }
 
   function renderIntro() {
@@ -1293,7 +1461,8 @@
       ${topbar(qHeader())}
       <div class="qbadge"><span>Vraag</span><b>${S.qi + 1}</b></div>
       ${splash ? `<div class="splash">${splash}${last && q.points === 'double' ? '<small>Dubbele punten</small>' : ''}</div>` : ''}
-      <h1 class="qtext big">${esc(q.text)}</h1>
+      <h1 class="qtext big">${q.type === 'draw' ? `✏️ ${esc(S.players[q.drawer]?.name || '?')} gaat tekenen!` : q.type === 'selfie' ? `📸 ${esc(q.text)}` : esc(q.text)}</h1>
+      ${q.type === 'draw' ? `<div class="drawintro">${av(q.drawer, 'big')}<p class="hint">Het woord staat op de telefoon van ${esc(S.players[q.drawer]?.name || '')}. De rest raadt!</p></div>` : ''}
       <div class="bar"><i></i></div>
     </main>`;
     bindCommon();
@@ -1350,26 +1519,43 @@
     } else if (q.type === 'list') {
       body = `<div class="listgrid">${listItems(q).map((_, i) => `<div class="ltile" data-li="${i}"><span>${i + 1}</span><b class="lcnt"></b></div>`).join('')}</div>
         <p class="hint small">Typ zoveel mogelijk antwoorden op je telefoon · 200 punten per goed antwoord</p>`;
+    } else if (q.type === 'draw') {
+      body = `<p class="hint small">Typ op je telefoon wat er getekend wordt · sneller geraden = meer punten</p>`;
+    } else if (q.type === 'selfie') {
+      body = S.selfie?.stage === 'vote' ? `<p class="hint small">Stem op je telefoon op de leukste foto · niet op je eigen · 250 punten per stem</p>`
+        : `<div class="selfiegrid wait">${players().map(p => `<div class="stile ${selfies[p.id] ? 'in' : ''}" data-sf="${esc(p.id)}">${av(p.id, 'md')}<span>${esc(p.name)}</span><b>${selfies[p.id] ? '📸 binnen' : '…'}</b></div>`).join('')}</div>
+          <p class="hint small">Maak de foto met je telefoon. Daarna stemmen we op de leukste!</p>`;
     } else if (q.type === 'poll' && q.effect === 'players') body = `<div class="pollnames">${(q.pollIds || []).map((id, i) => `<div class="pollname">${av(id, 'md')}<span>${esc(q.answers[i])}</span></div>`).join('')}</div><p class="hint">Stem op je telefoon! Er zijn geen punten te verdienen.</p>`;
     else if (q.type === 'poll') body = tiles(q, 'question') + '<p class="hint small">Familie-poll: geen goed of fout, geen punten.</p>';
     else if (q.type === 'quiz' || q.type === 'truefalse') body = tiles(q, 'question');
     else if (q.type === 'slider') body = `<p class="hint">Kies een getal tussen <b>${q.slider_min}</b> en <b>${q.slider_max}</b> op je telefoon</p>`;
     else body = `<p class="hint">Typ je antwoord op je telefoon</p>`;
     const rem = Math.ceil(remMs() / 1000);
-    app.innerHTML = `<main class="screen question">
+    let mid = null, qt = esc(q.text);
+    if (q.type === 'draw') {
+      qt = `✏️ <b class="gold">${esc(S.players[q.drawer]?.name || '?')}</b> tekent. Wat is het?`;
+      mid = `<div class="drawwrap" id="drawwrap"><canvas id="pad" class="drawpad" aria-label="Tekening"></canvas><div class="dmask">${esc(wordMask(q.correct[0]))}</div></div>`;
+    } else if (q.type === 'selfie') {
+      qt = `📸 ${esc(q.text)}`;
+      mid = S.selfie?.stage === 'vote'
+        ? `<div class="selfiegrid vote ${S.selfie.order.length > 5 ? 'many' : ''}">${S.selfie.order.map((id, i) => `<figure class="sphoto"><img src="${selfies[id] || S.players[id]?.avatar || 'img/pack/noten.svg'}" alt="Foto ${i + 1}"><figcaption>${i + 1}</figcaption></figure>`).join('')}</div>`
+        : `<div class="qimg empty selfiecam" aria-hidden="true">📸</div>`;
+    }
+    app.innerHTML = `<main class="screen question ${q.type === 'draw' ? 'drawq' : ''} ${q.type === 'selfie' ? 'selfieq' : ''}">
       ${topbar(qHeader())}
-      <h1 class="qtext">${esc(q.text)}</h1>
+      <h1 class="qtext">${qt}</h1>
       <div class="qmid">
         <div class="timer" id="timer"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44"/><circle class="ring" cx="50" cy="50" r="44" style="stroke-dashoffset:${276.5 * (1 - remMs() / S.qDur)}"/></svg><b>${rem}</b></div>
-        ${q.image_url && q.effect === 'pixel' ? `<canvas class="qimg pixel" id="pix" aria-label="Wazige foto die langzaam scherper wordt"></canvas>` : q.image_url ? `<img class="qimg" src="${esc(q.image_url)}" alt="">` : (ytId(q.video_url) || q.media_url) ? `<img class="qimg" src="img/pack/noten.svg" alt="">` : '<div class="qimg empty"></div>'}
-        <div class="answered"><span id="answered">${Object.keys(S.answers).length}</span><small>antwoorden</small></div>
+        ${mid ?? (q.image_url && q.effect === 'pixel' ? `<canvas class="qimg pixel" id="pix" aria-label="Wazige foto die langzaam scherper wordt"></canvas>` : q.image_url ? `<img class="qimg" src="${esc(q.image_url)}" alt="">` : (ytId(q.video_url) || q.media_url) ? `<img class="qimg" src="img/pack/noten.svg" alt="">` : '<div class="qimg empty"></div>')}
+        <div class="answered"><span id="answered">${doneIds().length}</span><small>${q.type === 'selfie' ? (S.selfie?.stage === 'vote' ? 'stemmen' : "foto's") : q.type === 'draw' ? 'geraden' : 'antwoorden'}</small></div>
       </div>
       ${body}
-      <footer class="tvfoot"><div class="who">${players().map(p => `<span class="wchip ${S.answers[p.id] ? 'on' : ''}" data-who="${esc(p.id)}">${av(p.id, 'sm')}${esc(p.name)}</span>`).join('')}</div>
+      <footer class="tvfoot"><div class="who">${players().map(p => `<span class="wchip ${isDone(p.id) ? 'on' : ''} ${cur().type === 'draw' && p.id === cur().drawer ? 'drawer' : ''}" data-who="${esc(p.id)}">${av(p.id, 'sm')}${esc(p.name)}</span>`).join('')}</div>
         ${bz && S.buzz.turn ? '<span class="row"><button class="btn good" data-act="judgeOk">Goed (G)</button><button class="btn bad" data-act="judgeNo">Fout (F)</button></span>' : `<button class="btn ghost" data-act="reveal">${bz ? 'Niemand weet het' : 'Tijd stoppen'}</button>`}</footer>
     </main>`;
     bindCommon();
     if (q.image_url && q.effect === 'pixel') startPixel(q.image_url);
+    if (q.type === 'draw') { const cv = $('#pad'); padSize(cv); padDraw(cv, S.draw?.strokes); }
     updateListTiles();
   }
 
@@ -1410,7 +1596,21 @@
     const res = S.results || {};
     const vals = Object.entries(res).filter(([, r]) => r.answered);
     let body = '';
-    if (q.type === 'whosaid') {
+    if (q.type === 'draw') {
+      const dr = res[q.drawer] || {};
+      const got = players().filter(p => S.answers[p.id]).sort((x, y) => S.answers[x.id].t - S.answers[y.id].t);
+      body = `<div class="drawrev"><div class="drawwrap sm"><canvas id="pad" class="drawpad"></canvas></div>
+        <div><p class="bignum">Het was: <b>${esc(q.correct[0] || '')}</b></p>
+        <div class="buzzturn win">${av(q.drawer, 'md')}<div><b>${esc(S.players[q.drawer]?.name || '?')}</b><span>tekende ${dr.n ? `voor ${dr.n} ${dr.n === 1 ? 'rader' : 'raders'}: +${dr.points}` : '… maar niemand raadde het'}</span></div></div>
+        ${got.length ? `<ol class="guesses">${got.map(p => `<li class="ok"><span>${esc(p.name)}</span><b>${(S.answers[p.id].t / 1000).toFixed(1)} s · +${(res[p.id]?.points || 0) + (res[p.id]?.bonus || 0)}</b></li>`).join('')}</ol>` : ''}</div></div>`;
+    } else if (q.type === 'selfie') {
+      const o = (S.selfie?.order || []).map((id, i) => ({ id, i, v: res[id]?.votes || 0 })).sort((x, y) => y.v - x.v);
+      const top = o.length && o[0].v ? o[0].v : -1;
+      body = o.length ? `<div class="selfiegrid result ${o.length > 5 ? 'many' : ''}">${o.map((x, k) => `<figure class="sphoto ${x.v === top ? 'win' : ''}" style="animation-delay:${k * 0.15}s">${x.v === top ? SVG.crown : ''}<img src="${selfies[x.id] || S.players[x.id]?.avatar || 'img/pack/noten.svg'}" alt="Foto van ${esc(S.players[x.id]?.name || '')}">
+          <figcaption><b>${esc(S.players[x.id]?.name || '?')}</b><small>${x.v} ${x.v === 1 ? 'stem' : 'stemmen'}</small></figcaption></figure>`).join('')}</div>`
+        : `<p class="pollwin">Er zijn geen foto's binnengekomen…</p>`;
+      if (top > 0) setTimeout(() => Sound.wow(), 600);
+    } else if (q.type === 'whosaid') {
       const au = q.saidAuthor, ar = res[au] || {};
       const opts = q.answers.map((a, i) => ({ a, i, id: q.pollIds[i], n: vals.filter(([pid, r]) => pid !== au && Number(r.value) === i).length })).filter(o => o.n).sort((x, y) => y.n - x.n);
       const max = Math.max(1, ...opts.map(o => o.n));
@@ -1471,13 +1671,14 @@
     const nOk = Object.values(res).filter(r => r.correct).length;
     app.innerHTML = `<main class="screen reveal">
       ${topbar(qHeader())}
-      <h1 class="qtext small">${esc(q.text)}</h1>
+      <h1 class="qtext small">${q.type === 'draw' ? '✏️ Tekenen' : q.type === 'selfie' ? '📸 ' + esc(q.text) : esc(q.text)}</h1>
       ${q.image_url && (q.effect === 'pixel' || (q.type !== 'quiz' && q.type !== 'truefalse')) ? `<img class="qimg sm" src="${esc(q.image_url)}" alt="">` : ''}
       ${body}
-      <footer class="tvfoot"><span class="count">${q.type === 'poll' ? `${vals.length} van ${players().length} gestemd` : q.type === 'buzzer' ? `${Object.values(res).filter(r => r.buzzed).length} keer gebuzzerd` : q.type === 'list' ? `${Object.values(res).reduce((n, r) => n + (r.found || []).length, 0)} goede antwoorden in totaal` : `${nOk} van ${players().length} goed`}</span>
+      <footer class="tvfoot"><span class="count">${q.type === 'poll' ? `${vals.length} van ${players().length} gestemd` : q.type === 'buzzer' ? `${Object.values(res).filter(r => r.buzzed).length} keer gebuzzerd` : q.type === 'list' ? `${Object.values(res).reduce((n, r) => n + (r.found || []).length, 0)} goede antwoorden in totaal` : q.type === 'selfie' ? `${Object.keys(S.answers).length} stemmen` : q.type === 'draw' ? `${Object.keys(S.answers).length} van ${players().length - 1} geraden` : `${nOk} van ${players().length} goed`}</span>
         <span class="row"><button class="btn ghost" data-act="wheel">🎡 Draai het rad</button><button class="btn big" data-act="primary">Volgende</button></span></footer>
     </main>`;
     bindCommon();
+    if (q.type === 'draw') { const cv = $('#pad'); padSize(cv); padDraw(cv, S.draw?.strokes); }
   }
 
   const SVG = {
