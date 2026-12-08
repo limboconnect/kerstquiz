@@ -250,6 +250,99 @@ window.KQPacks = (() => {
     ws('Wat is je grootste ergernis tijdens de feestdagen?')
   ];
 
+  // ---------- Limburg & Limburgs ----------
+  const img = (item, name) => ({ ...item, image_url: 'img/pack/' + name + '.svg' });
+  PACKS['Limburg & Limburgs'] = [
+    img(q('Wat betekent "Vastelaovend"?', 'Carnaval', 'Oudejaarsavond', 'Kerstavond', 'Vasten'), 'narrenkap'),
+    img(q('Wat betekent "Ich höb dich laef"?', 'Ik hou van jou', 'Ik heb honger', 'Ik heb je gemist', 'Ik heb het koud'), 'hart'),
+    img(q('Wat doe je als je "kalt"?', 'Praten', 'Koud hebben', 'Kaarten', 'Klagen'), 'praatwolk'),
+    img(q('Wat is een "eerpel"?', 'Een aardappel', 'Een aardbei', 'Een appel', 'Een peer'), 'aardappel'),
+    img(q('Wat is de "kirmes"?', 'De kermis', 'De kerk', 'De kerstmis', 'De kermisbaas'), 'reuzenrad'),
+    img(q('Wat eet je als je "zoervleis" bestelt?', 'Zuurvlees', 'Zult', 'Zoete broodjes', 'Zuurkool met worst'), 'stoofpot'),
+    img(q('Wat zijn "bótteramme"?', 'Boterhammen', 'Botten', 'Boterkoekjes', 'Bootjes'), 'boterham'),
+    img(q('Wat is de hoofdstad van de provincie Limburg?', 'Maastricht', 'Venlo', 'Roermond', 'Heerlen'), 'nlkaart'),
+    img(q('Wat is het hoogste punt van het Nederlandse vasteland?', 'Vaalserberg', 'Cauberg', 'Gulperberg', 'Sint-Pietersberg'), 'berg'),
+    img(q('Welke landen komen samen bij het Drielandenpunt?', 'Nederland, België en Duitsland', 'Nederland, Duitsland en Luxemburg', 'België, Frankrijk en Luxemburg', 'Nederland, België en Frankrijk'), 'drielanden'),
+    img(num('In welk jaar werd het Verdrag van Maastricht getekend?', 1992, 1980, 2005, 1), 'euro'),
+    img(q('In welke plaats is de kerstmarkt in de grotten?', 'Valkenburg', 'Maastricht', 'Thorn', 'Sittard'), 'grot'),
+    img(q('Welke rivier stroomt door Maastricht, Roermond en Venlo?', 'Maas', 'Rijn', 'Roer', 'Geul'), 'rivier'),
+    img(q('Hoe heet het orkest van André Rieu?', 'Johann Strauss Orkest', 'Maastrichts Salon Orkest', 'Limburgs Symfonie Orkest', 'Wiener Walzer Orkest'), 'viool'),
+    img(q('Wat is de "Mestreechter Geis"?', 'De geest van Maastricht, symbool van het carnaval', 'Een Maastrichts biertje', 'Een spookhuis in Maastricht', 'Een dans op de kermis'), 'geest'),
+    img(q('Wat is hét Limburgse gebak?', 'Vlaai', 'Bossche bol', 'Tompouce', 'Stroopwafel'), 'vlaai'),
+    img(q('Welke heuvel in Valkenburg is beroemd bij wielrenners?', 'Cauberg', 'Keutenberg', 'Eyserbosweg', 'Vaalserberg'), 'wielrenner'),
+    img(q('Wat is de grootste stad van Limburg?', 'Maastricht', 'Venlo', 'Heerlen', 'Sittard-Geleen'), 'bebouwdekom'),
+    img(tf('Het Limburgs is officieel erkend als streektaal.', true), 'praatwolk'),
+    { ...q('Welke Limburgse band zingt dit?', 'Rowwen Hèze', 'Gé Reinders', 'Neet Oét Lottum', 'Rowen & Co'), ...yt('VcA-rUOZk-I', 40, 60) }
+  ];
+
+  // ---------- Jaren 80 muziek (YouTube, alleen geluid) ----------
+  const SONGS80 = [
+    ['a-ha', 'Take On Me', null, 'djV11Xbc914'],
+    ['Michael Jackson', 'Billie Jean', null, 'Zi_XLOBDo_Y'],
+    ['Europe', 'The Final Countdown', 1986, '9jK-NcRmVcw'],
+    ['Bon Jovi', "Livin' on a Prayer", 1986, 'lDK9QqIzhwk'],
+    ['Toto', 'Africa', 1982, 'FTQbiNvZqaY'],
+    ['Cyndi Lauper', 'Girls Just Want to Have Fun', 1983, 'PIb6AZdTr-A'],
+    ['Whitney Houston', 'I Wanna Dance with Somebody', 1987, 'eH3giaIzONA'],
+    ['Survivor', 'Eye of the Tiger', 1982, 'btPJPFnesV4'],
+    ['Madonna', 'Like a Prayer', 1989, '79fzeNUqQbQ'],
+    ['Rick Astley', 'Never Gonna Give You Up', 1987, 'dQw4w9WgXcQ'],
+    ['Kim Wilde', 'Kids in America', 1981, '80TfG7C9azA'],
+    ['Queen', 'Radio Ga Ga', 1984, 'azdwsXLmrHE'],
+    ['Dire Straits', 'Money for Nothing', 1985, 'wTP2RUD_cL0'],
+    ['Wham!', 'Wake Me Up Before You Go-Go', 1984, 'pIgZ7gMze7A'],
+    ['Golden Earring', 'When the Lady Smiles', 1984, 'E9-2sBo1T5s'],
+    ['Doe Maar', 'Is dit alles', 1982, 'ZwOAR7SsUmc'],
+    ['André Hazes', "'n Beetje verliefd", null, 'eEb9YtHVj8M'],
+    ['Frank Boeijen Groep', 'Zwart wit', 1985, 'd8-mZ3lLQSw']
+  ];
+  PACKS['Jaren 80 muziek (YouTube)'] = SONGS80.map(([artist, song, year, id], i) => {
+    const others = SONGS80.filter((_, j) => j !== i);
+    const pick = (k, n) => [1, 4, 9, 13].map(d => others[(i * 5 + d) % others.length][k]).filter((v, x, a) => a.indexOf(v) === x).slice(0, n);
+    const video = { video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 40, video_end: 60, media_type: 'audio' };
+    const kind = year ? i % 3 : i % 2;
+    if (kind === 0) return { ...q('Wie zingt dit?', artist, ...pick(0, 3)), ...video };
+    if (kind === 1) return { ...q('Hoe heet dit nummer?', song, ...pick(1, 3)), ...video };
+    return { ...num(`Uit welk jaar komt "${song}" van ${artist}?`, year, 1978, 1992, 1), ...video };
+  });
+
+  // ---------- Series uit de jaren 80 en 90: raad de tune (YouTube, alleen geluid) ----------
+  const SERIES = [
+    ['Knight Rider', 'oNyXYPhnUIs', 25], ['The A-Team', 'UAO2JBjRRBk', 2], ['MacGyver', 'vi-7CxfRhZ0', 3], ['Baywatch', 'O0nqwgu_Us4', 3],
+    ['Friends', 's2TyVQGoCYo', 1], ['The Fresh Prince of Bel-Air', '1nCqRmx3Dnw', 1], ['Miami Vice', 'PJu07uYJWx4', 2], ['Dallas', 'wKloBLFeYOs', 3],
+    ['The Simpsons', 'Fttst9dG6Ko', 6], ['Beverly Hills, 90210', 'JDOrOMuo-9o', 3], ['Flodder', 'RMoLfRH5Rwk', 1],
+    ['Goede Tijden, Slechte Tijden', 'bUuHgzHrUeM', 2], ['Baantjer', 'i_K3lsoKVos', 2], ['Medisch Centrum West', 'tcGgVAQIY-4', 3]
+  ];
+  PACKS['Series jaren 80 en 90 (YouTube)'] = SERIES.map(([name, id, start], i) => {
+    const others = SERIES.filter((_, j) => j !== i).map(x => x[0]);
+    const wrong = [2, 5, 9].map(d => others[(i * 3 + d) % others.length]);
+    return { ...q('Van welke serie is deze tune?', name, ...wrong), video_url: 'https://www.youtube.com/watch?v=' + id, video_start: start, video_end: start + 18, media_type: 'audio', time_limit: 20 };
+  });
+
+  // ---------- Films: raad de film uit een stukje trailer (YouTube, met beeld) ----------
+  const FILMS = [
+    ['Home Alone', 'jEDaVHmw7r4', ['Mrs. Doubtfire', 'Jingle All the Way', 'The Santa Clause']],
+    ['Titanic', 'LuPB43YSgCs', ['Pearl Harbor', 'The Notebook', 'Romeo + Juliet']],
+    ['Jurassic Park', 'QWBKEmWWL38', ['King Kong', 'Godzilla', 'The Lost World']],
+    ['The Lion King', 'eHcZlPpNt0Q', ['The Jungle Book', 'Madagascar', 'Bambi']],
+    ['Back to the Future', 'qvsgGtivCgs', ['Ghostbusters', 'The Goonies', 'Gremlins']],
+    ['E.T.', 'qYAETtIIClk', ['Close Encounters', 'The Goonies', 'Gremlins']],
+    ['Toy Story', 'v-PjgYDrg70', ['A Bug\'s Life', 'Monsters, Inc.', 'Small Soldiers']],
+    ['Harry Potter en de Steen der Wijzen', '5wUzpKCAD6k', ['The Lord of the Rings', 'De Kronieken van Narnia', 'Fantastic Beasts']],
+    ['Pirates of the Caribbean', 'naQr0uTrH_s', ['Hook', 'Master and Commander', 'Treasure Planet']],
+    ['Frozen', 'TbQm5doF_Uc', ['Tangled', 'Brave', 'Moana']],
+    ['Top Gun', 'xa_z57UatDY', ['Days of Thunder', 'Iron Eagle', 'Cocktail']],
+    ['Grease', 'qDKo8DNpwOw', ['Dirty Dancing', 'Footloose', 'Saturday Night Fever']],
+    ['Ghostbusters', '6hDkhw5Wkas', ['Men in Black', 'Beetlejuice', 'Gremlins']],
+    ['Shrek', 'CwXOrWvPBPk', ['Ice Age', 'Madagascar', 'Kung Fu Panda']],
+    ['Mamma Mia!', 'iCVpJ8x1Tnc', ['Grease', 'Hairspray', 'The Greatest Showman']],
+    ['The Matrix', 'vKQi3bBA1y8', ['Inception', 'Minority Report', 'The Terminator']]
+  ];
+  PACKS['Films: raad de film (YouTube)'] = FILMS.map(([name, id, wrong]) => ({
+    ...q('Uit welke film komt dit fragment?', name, ...wrong),
+    video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 25, video_end: 43, media_type: 'video', time_limit: 20
+  }));
+
   // ---------- Familie-polls: stemmen op elkaar, geen punten ----------
   const poll = text => ({ type: 'poll', text, answers: [], correct: [], effect: 'players', points: 'none', time_limit: 20 });
   PACKS['Familie-polls'] = [
