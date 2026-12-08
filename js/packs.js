@@ -383,5 +383,140 @@ window.KQPacks = (() => {
   const IMG = {"Verkeer": ["bebouwdekom", "snelweg", "kruispunt", "vraagbord", "glas", "glas", "fietstelefoon", "bordfiets", "band", "lesauto", "scooter", "haaientanden", "rotonde", "vraagbord", "stoplicht"], "Geschiedenis": ["muur", "maan", "raket", "vliegtuig", "kroon", "dijk", "zwaarden", "zeilschip", "mayflower", "fakkel", "napoleonhoed", "euro", "piramide", "titanic", "dagboek"], "Techniek": ["bliksem", "stopcontact", "sinus", "led", "lamp", "binair", "weerstand", "webglobe", "multimeter", "chip", "zonnepaneel", "omvormer", "smartphone", "meter", "atoom"], "Aardrijkskunde": ["kangoeroe", "berg", "nlkaart", "heuvel", "heuvel", "brug", "piramide", "esdoorn", "golven", "nlkaart", "globe", "rivier", "hangbrug", "globe", "kaartpin"], "Kerst": ["rendier", "kerstmuts", "boek", "noten", "huis", "microfoon", "stol", "kerstboom", "kerstboom", "kalender"], "Sport": ["voetbal", "fakkel", "medaille", "schoen", "tennisbal", "racket", "schaats", "racewagen", "golfvlag", "shuttle"]};
   Object.entries(PACKS).forEach(([k, list]) => list.forEach((item, i) => { if (IMG[k] && IMG[k][i]) item.image_url = 'img/pack/' + IMG[k][i] + '.svg'; }));
 
+  // ---------- Moeilijke vragen: per pakket, voor een mix van makkelijk en moeilijk ----------
+  const bzh = (text, answer) => ({ type: 'buzzer', text, answers: [], correct: [answer], time_limit: 30 });
+  const lsh = (text, ...items) => ({ type: 'list', text, answers: [], correct: items, time_limit: 75 });
+  const HARD = {
+    'Verkeer': [
+      q('Hoe dicht bij een kruispunt mag je maximaal parkeren?', 'Niet binnen 5 meter', 'Niet binnen 10 meter', 'Niet binnen 3 meter', 'Niet binnen 15 meter'),
+      q('Hoe lang is een rijbewijs B geldig voor iemand van 40?', '10 jaar', '5 jaar', '15 jaar', 'Onbeperkt'),
+      q('Hoe hard mag je op een erf (woonerf) rijden?', 'Stapvoets', '15 km/u', '30 km/u', '20 km/u'),
+      q('Hoe hard moet een voertuig minimaal kunnen rijden om op de snelweg te mogen?', '60 km/u', '50 km/u', '70 km/u', '80 km/u'),
+      q('Wat betekent een geel ruitvormig bord met een witte rand?', 'Voorrangsweg', 'Einde voorrangsweg', 'Gevaarlijke kruising', 'Werk in uitvoering'),
+      q('Met 2toDrive mag je onder begeleiding autorijden vanaf je…', '17e', '16e', '16,5e', '18e'),
+      q('Hoe breed mag een gewone vrachtwagen maximaal zijn?', '2,55 meter', '2,40 meter', '2,75 meter', '3,00 meter'),
+      tf('Een doorgetrokken witte streep mag je niet overschrijden, ook niet om in te halen.', true)
+    ],
+    'Geschiedenis': [
+      num('In welk jaar werd de Vrede van Münster gesloten?', 1648, 1550, 1750, 0),
+      q('Wie was de laatste tsaar van Rusland?', 'Nicolaas II', 'Alexander III', 'Peter de Grote', 'Ivan de Verschrikkelijke'),
+      num('In welk jaar werd de VOC opgericht?', 1602, 1550, 1700, 0),
+      q('Welke Romeinse keizer liet een muur bouwen dwars door Noord-Engeland?', 'Hadrianus', 'Nero', 'Caligula', 'Augustus'),
+      q('Naar welke Nederlandse ontdekkingsreiziger is Tasmanië vernoemd?', 'Abel Tasman', 'Willem Barentsz', 'Jan van Riebeeck', 'Cornelis de Houtman'),
+      num('In welk jaar kregen vrouwen in Nederland actief kiesrecht?', 1919, 1890, 1950, 0),
+      q('Welke stad was de eerste hoofdstad van de Verenigde Staten?', 'New York', 'Washington', 'Philadelphia', 'Boston'),
+      q('Hoe lang duurde de Honderdjarige Oorlog echt?', '116 jaar', '100 jaar', '99 jaar', '130 jaar'),
+      num('In welk jaar werd de Afsluitdijk gesloten?', 1932, 1900, 1960, 0),
+      typ('Welke admiraal leidde in 1667 de Tocht naar Chatham?', 'Michiel de Ruyter', 'De Ruyter', 'Michiel Adriaenszoon de Ruyter')
+    ],
+    'Techniek': [
+      q('Hoeveel watt is 1 pk ongeveer?', '736 W', '1000 W', '550 W', '1340 W'),
+      q('Wat is de lichtsnelheid in vacuüm, afgerond?', '300.000 km/s', '30.000 km/s', '3.000.000 km/s', '150.000 km/s'),
+      q('Hoeveel graden Celsius is het absolute nulpunt?', '−273,15 °C', '−100 °C', '−459,67 °C', '−300 °C'),
+      q('Welke wet zegt dat de som van alle stromen in een knooppunt nul is?', 'De stroomwet van Kirchhoff', 'De wet van Ohm', 'De wet van Faraday', 'De wet van Coulomb'),
+      q('Welk metaal geleidt elektriciteit het best?', 'Zilver', 'Koper', 'Goud', 'Aluminium'),
+      q('Wat is het scheikundig symbool van wolfraam?', 'W', 'Wo', 'Wf', 'Tu'),
+      num('Hoeveel is hexadecimaal FF in het tientallig stelsel?', 255, 0, 400, 0),
+      q('Wie bedacht het World Wide Web?', 'Tim Berners-Lee', 'Bill Gates', 'Steve Jobs', 'Vint Cerf'),
+      q('Wat is de spanning tussen twee fasen van het Nederlandse driefasennet?', '400 V', '230 V', '380 V', '690 V'),
+      q('In welke eenheid druk je de capaciteit van een condensator uit?', 'Farad', 'Henry', 'Coulomb', 'Tesla')
+    ],
+    'Aardrijkskunde': [
+      q('Wat is de hoofdstad van Kazachstan?', 'Astana', 'Almaty', 'Tasjkent', 'Bisjkek'),
+      q('Wat is de langste rivier van Europa?', 'Wolga', 'Donau', 'Rijn', 'Dnjepr'),
+      q('Wat is het diepste meer ter wereld?', 'Baikalmeer', 'Tanganyikameer', 'Kaspische Zee', 'Victoriameer'),
+      q('Wat is de hoofdstad van Nieuw-Zeeland?', 'Wellington', 'Auckland', 'Christchurch', 'Queenstown'),
+      num('Aan hoeveel landen grenst Duitsland?', 9, 4, 12, 0),
+      q('In welk land ligt de Atacamawoestijn?', 'Chili', 'Peru', 'Mexico', 'Argentinië'),
+      q('Welk land heeft de meeste tijdzones (overzeese gebieden meegerekend)?', 'Frankrijk', 'Rusland', 'Verenigde Staten', 'China'),
+      q('Wat is de hoofdstad van Myanmar?', 'Naypyidaw', 'Yangon', 'Mandalay', 'Bangkok'),
+      q('In welke gemeente ligt het zuidelijkste puntje van Nederland?', 'Eijsden-Margraten', 'Vaals', 'Maastricht', 'Gulpen-Wittem')
+    ],
+    'Kerst': [
+      num('In welk jaar kwam "Last Christmas" van Wham! uit?', 1984, 1975, 1995, 0),
+      q('In welk land zette Franciscus van Assisi in 1223 de eerste kerststal neer?', 'Italië', 'Frankrijk', 'Spanje', 'Israël'),
+      q('In welk land is KFC met kerst een traditie?', 'Japan', 'Zuid-Korea', 'Australië', 'Brazilië'),
+      q('Hoe heet de Kerstman in Italië?', 'Babbo Natale', 'Papà Noel', 'San Nicola', 'Befana'),
+      q('Wie componeerde het ballet De Notenkraker?', 'Tsjaikovski', 'Mozart', 'Strauss', 'Prokofjev'),
+      q('Waar staat de X in "Xmas" voor?', 'De Griekse letter chi, de eerste letter van Christus', 'Een kruis', 'Het onbekende', 'Het Latijnse woord voor tien'),
+      q('Welk land schenkt Londen elk jaar de kerstboom op Trafalgar Square?', 'Noorwegen', 'Zweden', 'Denemarken', 'Canada'),
+      num('In welk jaar werd "Stille Nacht" voor het eerst gezongen?', 1818, 1700, 1900, 0)
+    ],
+    'Sport': [
+      num('Hoeveel WK-finales voetbal verloor het Nederlands elftal van de mannen?', 3, 0, 6, 0),
+      q('Wie won de Elfstedentocht van 1997?', 'Henk Angenent', 'Evert van Benthem', 'Reinier Paping', 'Jeen van den Berg'),
+      num('In welk jaar won Nederland het EK voetbal?', 1988, 1970, 2010, 0),
+      q('Hoeveel punten is de zwarte bal waard bij snooker?', '7', '5', '6', '10'),
+      num('In welk jaar won Joop Zoetemelk de Tour de France?', 1980, 1965, 1995, 0),
+      q('Hoeveel spelers heeft een rugbyteam (rugby union) op het veld?', '15', '13', '11', '12'),
+      q('In welke stad zit het Internationaal Olympisch Comité?', 'Lausanne', 'Genève', 'Athene', 'Parijs'),
+      q('Welke Nederlandse sporter won de meeste olympische medailles?', 'Ireen Wüst', 'Sven Kramer', 'Inge de Bruijn', 'Fanny Blankers-Koen')
+    ],
+    'Buzzer: algemene kennis': [
+      bzh('Wat is de chemische formule van keukenzout?', 'NaCl'),
+      bzh('Wie schreef "Max Havelaar"?', 'Multatuli (Eduard Douwes Dekker)'),
+      bzh('Hoe heet het langste bot in het menselijk lichaam?', 'Dijbeen'),
+      bzh('Wat is de hoofdstad van IJsland?', 'Reykjavik'),
+      bzh('Welk element heeft atoomnummer 1?', 'Waterstof'),
+      bzh('Wie schilderde "Guernica"?', 'Pablo Picasso'),
+      bzh('Wat is de wortel uit 169?', '13'),
+      bzh('Welke planeet heeft de kortste dag?', 'Jupiter')
+    ],
+    'Buzzer: kerst': [
+      bzh('Hoe heten de Drie Koningen?', 'Caspar, Melchior en Balthasar'),
+      bzh('Welke componist schreef de "Messiah" met het Hallelujah?', 'Händel'),
+      bzh('Hoe heet het dorp waar de Grinch op neerkijkt?', 'Whoville (Whostad)'),
+      bzh('Uit welk land komt de adventskalender?', 'Duitsland'),
+      bzh('Wat is panettone?', 'Italiaans kerstbrood'),
+      bzh('Hoe heet het Noorse kerstmannetje dat cadeautjes brengt?', 'Julenisse'),
+      bzh('In welke film zingt Bing Crosby "White Christmas"?', 'Holiday Inn (1942)')
+    ],
+    'Opsommen': [
+      lsh('Noem de zeven wereldwonderen van de oudheid', 'Piramide van Gizeh / Piramides / Piramide', 'Hangende tuinen van Babylon / Hangende tuinen', 'Tempel van Artemis / Artemistempel', 'Zeusbeeld van Olympia / Beeld van Zeus / Zeusbeeld', 'Mausoleum van Halicarnassus / Mausoleum', 'Kolossus van Rodos / Kolossus', 'Vuurtoren van Alexandrië / Vuurtoren van Alexandrie / Pharos'),
+      lsh('Noem de edelgassen', 'Helium', 'Neon', 'Argon', 'Krypton', 'Xenon', 'Radon'),
+      lsh('Noem de koningen en koninginnen van Nederland', 'Willem I', 'Willem II', 'Willem III', 'Wilhelmina', 'Juliana', 'Beatrix', 'Willem-Alexander / Willem Alexander'),
+      lsh('Noem de landen die aan Frankrijk grenzen (in Europa)', 'België', 'Luxemburg', 'Duitsland', 'Zwitserland', 'Italië', 'Monaco', 'Andorra', 'Spanje'),
+      lsh('Noem de vier evangelisten', 'Matteüs / Mattheus / Matteus', 'Marcus', 'Lucas', 'Johannes'),
+      lsh('Noem de planeten met ringen', 'Jupiter', 'Saturnus', 'Uranus', 'Neptunus')
+    ],
+    'Limburg & Limburgs': [
+      num('In welk jaar werd Limburg definitief Nederlands, na de Belgische Opstand?', 1839, 1800, 1900, 0),
+      q('Hoe heet het Limburgse volkslied?', 'Limburg mijn Vaderland', 'Limburg mien Landj', 'Ons Limburg', 'Oh Limburg'),
+      q('Wie schreef de tekst van het Limburgse volkslied?', 'Gerard Krekelberg', 'Pierre Kemp', 'Hendrik Tijssen', 'Fons Olterdissen'),
+      q('Welk Limburgs stadje heet "het witte stadje"?', 'Thorn', 'Valkenburg', 'Susteren', 'Stein'),
+      q('Wat is de oudste brug van Nederland?', 'Sint Servaasbrug in Maastricht', 'Maasbrug in Venlo', 'Hoge Brug in Maastricht', 'Wilhelminabrug in Maastricht'),
+      q('Welke mijn sloot in 1974 als laatste steenkolenmijn van Nederland?', 'Oranje-Nassau I in Heerlen', 'Staatsmijn Maurits in Geleen', 'Domaniale mijn in Kerkrade', 'Staatsmijn Hendrik in Brunssum'),
+      q('Welke stad is "Remunj"?', 'Roermond', 'Reuver', 'Remich', 'Ransdaal'),
+      q('Welke stad is "Zitterd"?', 'Sittard', 'Susteren', 'Stein', 'Schinnen'),
+      q('Welke stad is "Kirchroa"?', 'Kerkrade', 'Kerkdriel', 'Kessel', 'Klimmen'),
+      q('Hoeveel inwoners heeft de provincie Limburg ongeveer?', '1,1 miljoen', '600.000', '2 miljoen', '850.000')
+    ]
+  };
+  // muziek, series en films: moeilijkere vragen bij dezelfde fragmenten
+  HARD['Muziek (YouTube)'] = SONGS.filter(x => x[2]).map(([artist, song, year, id]) => ({ ...num(`In welk jaar precies kwam "${song}" van ${artist} uit?`, year, 1950, 2020, 0), video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 40, video_end: 60, media_type: 'audio' }));
+  HARD['Jaren 80 muziek (YouTube)'] = SONGS80.filter(x => x[2]).map(([artist, song, year, id]) => ({ ...num(`In welk jaar precies kwam "${song}" van ${artist} uit?`, year, 1978, 1992, 0), video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 40, video_end: 60, media_type: 'audio' }));
+  const SERIES_YEAR = { 'Knight Rider': 1982, 'The A-Team': 1983, 'MacGyver': 1985, 'Baywatch': 1989, 'Friends': 1994, 'The Fresh Prince of Bel-Air': 1990, 'Miami Vice': 1984, 'Dallas': 1978,
+    'The Simpsons': 1989, 'Beverly Hills, 90210': 1990, 'Flodder': 1993, 'Goede Tijden, Slechte Tijden': 1990, 'Baantjer': 1995, 'Medisch Centrum West': 1988 };
+  HARD['Series jaren 80 en 90 (YouTube)'] = SERIES.map(([name, id, start]) => ({ ...num('In welk jaar begon de serie met deze tune?', SERIES_YEAR[name], 1975, 2000, 1), video_url: 'https://www.youtube.com/watch?v=' + id, video_start: start, video_end: start + 18, media_type: 'audio' }));
+  const FILM_YEAR = { 'Home Alone': 1990, 'Titanic': 1997, 'Jurassic Park': 1993, 'The Lion King': 1994, 'Back to the Future': 1985, 'E.T.': 1982, 'Toy Story': 1995, 'Harry Potter en de Steen der Wijzen': 2001,
+    'Pirates of the Caribbean': 2003, 'Frozen': 2013, 'Top Gun': 1986, 'Grease': 1978, 'Ghostbusters': 1984, 'Shrek': 2001, 'Mamma Mia!': 2008, 'The Matrix': 1999 };
+  const FILM_DIR = { 'Jurassic Park': 'Steven Spielberg', 'E.T.': 'Steven Spielberg', 'Titanic': 'James Cameron', 'Back to the Future': 'Robert Zemeckis', 'Home Alone': 'Chris Columbus', 'Top Gun': 'Tony Scott', 'The Matrix': 'De Wachowski\'s' };
+  const DIRS = ['Steven Spielberg', 'James Cameron', 'Robert Zemeckis', 'Chris Columbus', 'Tony Scott', 'De Wachowski\'s', 'Ridley Scott', 'George Lucas'];
+  HARD['Films: raad de film (YouTube)'] = FILMS.map(([name, id], i) => {
+    const clip = { video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 25, video_end: 43, media_type: 'video', time_limit: 20 };
+    const d = FILM_DIR[name];
+    if (d) return { ...q('Wie regisseerde de film uit dit fragment?', d, ...DIRS.filter(x => x !== d).slice(i % 4, i % 4 + 3)), ...clip };
+    return { ...num('In welk jaar kwam de film uit dit fragment uit?', FILM_YEAR[name], 1975, 2020, 1), ...clip };
+  });
+  Object.entries(HARD).forEach(([k, list]) => {
+    if (!PACKS[k]) return;
+    const icons = [...new Set(PACKS[k].map(x => x.image_url).filter(u => u && u.startsWith('img/pack/')))];
+    list.forEach((item, i) => {
+      item.level = 'hard';
+      if (!item.image_url && !item.video_url && !item.media_url && icons.length) item.image_url = icons[i % icons.length];
+      PACKS[k].push(item);
+    });
+  });
+
   return { PACKS };
 })();

@@ -533,7 +533,7 @@
       <p class="muted">Kies onderwerpen en hoeveel vragen per onderwerp. Ze worden willekeurig gekozen en achteraan je quiz toegevoegd.</p>
       <section class="card">
         ${Object.entries(P).map(([k, list]) => `<div class="packrow">
-          <label class="chk"><input type="checkbox" data-pack="${esc(k)}"> <b>${esc(k)}</b> <span class="muted small">(${list.length} vragen)</span></label>
+          <label class="chk"><input type="checkbox" data-pack="${esc(k)}"> <b>${esc(k)}</b> <span class="muted small">(${list.filter(x => x.level !== 'hard').length} makkelijk${list.some(x => x.level === 'hard') ? ` + ${list.filter(x => x.level === 'hard').length} moeilijk` : ''})</span></label>
           <select data-n="${esc(k)}" aria-label="Aantal vragen ${esc(k)}">${[3, 5, 10].filter(n => n < list.length).map(n => `<option value="${n}" ${n === 5 ? 'selected' : ''}>${n} vragen</option>`).join('')}<option value="${list.length}">alle ${list.length}</option></select>
         </div>`).join('')}
       </section>
@@ -541,7 +541,9 @@
         <div class="grid3">
           <label>Tijd per vraag<select id="ptime">${[10, 15, 20, 30].map(t => `<option ${t === 20 ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
           <label class="chk"><input type="checkbox" id="pmix"> Onderwerpen door elkaar</label>
+          <label>Moeilijkheid<select id="plevel"><option value="mix" selected>Mix: helft makkelijk, helft moeilijk</option><option value="easy">Alleen makkelijk</option><option value="hard">Alleen moeilijk</option></select></label>
         </div>
+        <p class="muted small">Moeilijke vragen tellen voor dubbele punten. Pakketten zonder moeilijke vragen (zoals polls) blijven gewoon zoals ze zijn.</p>
         ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
         <div class="row wrap"><button class="btn big" id="padd">Toevoegen</button><button class="btn ghost" id="pcancel">Annuleren</button></div>
       </section>
@@ -565,18 +567,23 @@
     };
     $('#padd').onclick = async () => {
       const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-      const time = Number($('#ptime').value);
+      const time = Number($('#ptime').value), level = $('#plevel').value;
       let picked = [];
       $$('[data-pack]:checked').forEach(cb => {
         const k = cb.dataset.pack, n = Number($(`[data-n="${k}"]`).value);
-        shuffle(P[k]).slice(0, n).forEach(item => picked.push({ ...item, round: k }));
+        const easy = shuffle(P[k].filter(x => x.level !== 'hard')), hard = shuffle(P[k].filter(x => x.level === 'hard'));
+        let sel;
+        if (!hard.length || level === 'easy') sel = (easy.length ? easy : hard).slice(0, n);
+        else if (level === 'hard') sel = hard.slice(0, n);
+        else { const nh = Math.min(hard.length, Math.ceil(n / 2)); sel = shuffle([...hard.slice(0, nh), ...easy.slice(0, n - nh)]); }
+        sel.forEach(item => picked.push({ ...item, round: k + (item.level === 'hard' ? ' · moeilijk' : '') }));
       });
       if (!picked.length) return renderPacks('Vink minstens één onderwerp aan.');
       if ($('#pmix').checked) picked = shuffle(picked);
       const rows = picked.map(it => {
         let answers = it.answers || [], correct = it.correct;
         if (it.type === 'quiz') { const good = answers[0]; answers = shuffle(answers); correct = [answers.indexOf(good)]; }
-        return normQuestion({ ...it, answers, correct, time_limit: it.time_limit ? Math.max(it.time_limit, time) : time, points: 'standard' });
+        return normQuestion({ ...it, answers, correct, time_limit: it.time_limit ? Math.max(it.time_limit, time) : time, points: it.level === 'hard' ? 'double' : 'standard' });
       });
       $('#padd').disabled = true;
       await insertMany(rows);
