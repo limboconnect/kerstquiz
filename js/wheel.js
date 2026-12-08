@@ -9,14 +9,14 @@
     slachtoffer: 'Kiest slachtoffer (verliest punten)', dubbel: 'Dubbele punten volgende vraag', compliment: 'Kiest iemand die punten krijgt'
   };
   const DEFAULT = [
-    { label: 'Zing!', text: 'Zing het refrein van een kerstlied. De rest raadt welk lied.', kind: 'doe', pts: 300 },
-    { label: 'Neurie', text: 'Neurie een filmtune. De rest raadt de film.', kind: 'doe', pts: 300 },
-    { label: 'Nadoen', text: 'Doe een familielid na. De rest raadt wie.', kind: 'doe', pts: 300 },
-    { label: 'Uitbeelden', text: 'Beeld een film of serie uit de jaren 80 uit, zonder te praten.', kind: 'doe', pts: 300 },
-    { label: 'Limburgs', text: 'Praat 30 seconden lang Limburgs.', kind: 'doe', pts: 200 },
-    { label: 'Rendieren', text: 'Noem binnen 20 seconden 5 rendieren van de Kerstman.', kind: 'doe', pts: 400 },
-    { label: 'Steden', text: 'Noem binnen 10 seconden 3 Limburgse steden.', kind: 'doe', pts: 200 },
-    { label: 'Tekenen', text: 'Maak een sneltekening. De rest raadt wat het is.', kind: 'doe', pts: 300 },
+    { label: 'Zing!', text: 'Zing het refrein van een kerstlied. De rest raadt welk lied.', kind: 'doe', pts: 300 , secs: 30 },
+    { label: 'Neurie', text: 'Neurie een filmtune. De rest raadt de film.', kind: 'doe', pts: 300 , secs: 30 },
+    { label: 'Nadoen', text: 'Doe een familielid na. De rest raadt wie.', kind: 'doe', pts: 300 , secs: 30 },
+    { label: 'Uitbeelden', text: 'Beeld een film of serie uit de jaren 80 uit, zonder te praten.', kind: 'doe', pts: 300 , secs: 60 },
+    { label: 'Limburgs', text: 'Praat 30 seconden lang Limburgs.', kind: 'doe', pts: 200 , secs: 30 },
+    { label: 'Rendieren', text: 'Noem binnen 20 seconden 5 rendieren van de Kerstman.', kind: 'doe', pts: 400 , secs: 20 },
+    { label: 'Steden', text: 'Noem binnen 10 seconden 3 Limburgse steden.', kind: 'doe', pts: 200 , secs: 10 },
+    { label: 'Tekenen', text: 'Maak een sneltekening. De rest raadt wat het is.', kind: 'doe', pts: 300 , secs: 60 },
     { label: 'Cadeautje', text: 'Geef 200 punten aan je buurman in de stand.', kind: 'geef', pts: 200 },
     { label: 'Ruilen', text: 'Ruil je punten met de speler onder je in de stand.', kind: 'ruil', pts: 0 },
     { label: 'Tomaten', text: 'Tomatenregen! Iedereen gooit een tomaat naar jou.', kind: 'tomaat', pts: 0 },
@@ -26,7 +26,7 @@
     { label: 'Slachtoffer', text: 'Kies een slachtoffer: die verliest 300 punten.', kind: 'slachtoffer', pts: 300 },
     { label: 'Dubbel', text: 'De volgende vraag krijg je dubbele punten.', kind: 'dubbel', pts: 0 },
     { label: 'Compliment', text: 'Geef iemand een compliment. Die krijgt 200 punten.', kind: 'compliment', pts: 200 },
-    { label: 'Herinnering', text: 'Vertel je mooiste kerstherinnering.', kind: 'doe', pts: 200 }
+    { label: 'Herinnering', text: 'Vertel je mooiste kerstherinnering.', kind: 'doe', pts: 200 , secs: 60 }
   ];
   const PATH = 'config/rad.json';
   async function load(sb, bucket) {

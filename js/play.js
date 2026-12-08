@@ -117,7 +117,7 @@
     if (editing) return;
     const s = st;
     const b = s.phase === 'question' && s.buzz;
-    const key = [s.phase, s.qi, answeredQi === s.qi, !!s.paused, s.reactions !== false, s.wheel ? [s.wheel.step, s.wheel.resolved, s.wheel.outcome].join('/') : '', s.phase === 'lobby' ? (s.players || []).map(p => p.id + p.nick).join() + (s.prompts || []).join() : '', b ? [b.turn === pid, b.order.indexOf(pid), b.out.includes(pid), !!b.turn].join(',') : ''].join('|');
+    const key = [s.phase, s.qi, answeredQi === s.qi, !!s.paused, s.reactions !== false, s.wheel ? [s.wheel.step, s.wheel.resolved, s.wheel.outcome, s.wheel.clock != null, s.wheel.clockDone].join('/') : '', s.phase === 'lobby' ? (s.players || []).map(p => p.id + p.nick).join() + (s.prompts || []).join() : '', b ? [b.turn === pid, b.order.indexOf(pid), b.out.includes(pid), !!b.turn].join(',') : ''].join('|');
     if (key === lastKey) { const el = $('#pscore'); if (el) el.textContent = me()?.score ?? 0; return; }
     lastKey = key;
     clearInterval(clock);
@@ -231,9 +231,14 @@
     const choose = mine && !w.resolved && (t.kind === 'slachtoffer' || t.kind === 'compliment');
     screen(`<p class="muted">${mine ? 'Jij bent aan de beurt!' : `${esc(w.name)} is aan de beurt`}</p>
       <h1 class="ptitle">${esc(t.label || '')}</h1><p class="psub">${esc(t.text || '')}</p>
+      ${w.clock != null && !w.resolved ? `<p class="ptimer big" id="wpt">${w.clockDone ? 'Tijd!' : Math.ceil(w.clock / 1000)}</p>` : ''}
       ${w.outcome ? `<p class="woutcome">${esc(w.outcome)}</p>` : ''}
       ${choose ? `<p>${t.kind === 'slachtoffer' ? 'Kies je slachtoffer:' : 'Wie krijgt je compliment?'}</p><div class="pollbtns">${(st.ranks || []).filter(r => r.id !== pid).map(r => `<button class="pbtn plist" data-wp="${esc(r.id)}">${esc(r.name)}</button>`).join('')}</div>` : ''}`, `pcenter ${mine ? 'result good' : ''}`);
     if (mine && !w.resolved) navigator.vibrate?.([80, 40, 80]);
+    if (w.clock != null && !w.clockDone && !w.resolved) {
+      const end = Date.now() + w.clock;
+      clock = setInterval(() => { const el = $('#wpt'); const r = Math.max(0, Math.ceil((end - Date.now()) / 1000)); if (el) el.textContent = r || 'Tijd!'; if (!r) clearInterval(clock); }, 250);
+    }
     $$('[data-wp]').forEach(b => b.onclick = () => { send('wheelpick', { id: pid, target: b.dataset.wp }); $$('[data-wp]').forEach(x => x.disabled = true); });
   }
 

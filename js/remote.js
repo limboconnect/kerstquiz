@@ -96,6 +96,8 @@
         if (w.step !== 'result') ctl = `<p class="rq">🎡 Het rad draait…</p>${w.step === 'task' ? `<p>${esc(w.name)} is aan de beurt</p>` : ''}`;
         else {
           ctl = `<div class="rturn"><span class="muted small">${esc(w.name)}</span><b>${esc(t.label || '')}</b></div><p>${esc(t.text || '')}</p>${w.outcome ? `<p class="ranswer"><span>Uitkomst</span>${esc(w.outcome)}</p>` : ''}`;
+          if (!w.resolved && t.kind === 'doe' && Number(t.secs) && !w.started) ctl += `<button class="btn big" data-c="wheelClock">▶ Start de klok (${Number(t.secs)} s)</button>`;
+          if (!w.resolved && t.kind === 'doe' && w.started) ctl += `<p class="muted">${w.clockDone ? '⏰ Tijd is om!' : '⏱️ De klok loopt…'}</p>`;
           if (!w.resolved && t.kind === 'doe') ctl += `<div class="rjudge"><button class="btn big good" data-c="wheelOk">Gelukt</button><button class="btn big bad" data-c="wheelNo">Niet gelukt</button></div>`;
           else if (!w.resolved && (t.kind === 'slachtoffer' || t.kind === 'compliment')) ctl += `<p class="muted small">${esc(w.name)} kiest op de telefoon. Of kies hier:</p>${(s.pids || []).filter(x => x.name !== w.name).map(x => `<button class="btn ghost" data-wp="${esc(x.id)}">${esc(x.name)}</button>`).join('')}`;
           else ctl += '<button class="btn big" data-c="primary">Verder</button>';

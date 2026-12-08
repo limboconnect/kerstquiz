@@ -7,7 +7,7 @@
   let quizzes = [], multi = false, quizId = localStorage.getItem('kq_admin_quiz') || null;
   const withQuiz = row => multi && quizId ? { ...row, quiz_id: quizId } : row;
   const quizName = () => (quizzes.find(x => x.id === quizId) || {}).name || 'Kerstquiz';
-  const SLOTS = [['lobby', 'Lobby, los nummer (zonder afspeellijst)'], ['vraag', 'Tijdens een vraag'], ['podium', 'Podium (eindstand)']];
+  const SLOTS = [['lobby', 'Lobby, los nummer (zonder afspeellijst)'], ['vraag', 'Tijdens een vraag'], ['rad', 'Rad van fortuin (aftellen)'], ['podium', 'Podium (eindstand)']];
 
   const blankQ = () => ({ type: 'quiz', text: '', round: '', image_url: null, answers: ['', '', '', ''], correct: [0],
     slider_min: 0, slider_max: 100, slider_step: 1, margin: 0, time_limit: 20, points: 'standard',
@@ -542,14 +542,15 @@
     const K = KQWheel.KINDS;
     app.innerHTML = `<main class="admin narrow">
       <h1 class="title">🎡 Rad van fortuin</h1>
-      <p class="muted">Elke regel is een vak op het rad. Het korte woord staat op het rad, de opdracht verschijnt groot op de tv.</p>
+      <p class="muted">Elke regel is een vak op het rad. Het korte woord staat op het rad, de opdracht verschijnt groot op de tv. Kolommen: aan, kort woord, opdracht, soort, punten, seconden aftellen (0 = geen klok). Eigen aftelmuziek upload je bij Muziek → Rad van fortuin.</p>
       <section class="card">
         ${wheelList.map((t, i) => `<div class="wrow">
           <label class="chk"><input type="checkbox" data-won="${i}" ${t.on !== false ? 'checked' : ''} aria-label="Aan"></label>
           <input data-wl="${i}" value="${esc(t.label || '')}" maxlength="14" placeholder="Op het rad" aria-label="Kort woord">
           <input data-wt="${i}" value="${esc(t.text || '')}" maxlength="140" placeholder="Opdracht" aria-label="Opdracht">
           <select data-wk="${i}" aria-label="Soort">${Object.entries(K).map(([k, v]) => `<option value="${k}" ${t.kind === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
-          <input data-wp="${i}" type="number" min="0" max="2000" step="50" value="${Number(t.pts) || 0}" aria-label="Punten">
+          <input data-wp="${i}" type="number" min="0" max="2000" step="50" value="${Number(t.pts) || 0}" aria-label="Punten" title="Punten">
+          <input data-ws="${i}" type="number" min="0" max="300" step="5" value="${Number(t.secs) || 0}" aria-label="Seconden aftellen (0 = geen klok)" title="Seconden aftellen (0 = geen klok)">
           <button class="btn ghost sm danger" data-wdel="${i}" aria-label="Verwijderen">✕</button>
         </div>`).join('')}
         <button class="btn ghost" id="wadd">+ Opdracht toevoegen</button>
@@ -557,7 +558,7 @@
       ${msg ? `<p class="${msg.startsWith('Opgeslagen') ? 'ok' : 'warn'}">${esc(msg)}</p>` : ''}
       <div class="row wrap"><button class="btn big" id="wsave">Opslaan</button><button class="btn ghost" id="wreset">Standaardlijst terugzetten</button><button class="btn ghost" id="wback">Terug</button></div>
     </main>`;
-    const read = () => { wheelList = wheelList.map((t, i) => ({ label: $(`[data-wl="${i}"]`).value.trim(), text: $(`[data-wt="${i}"]`).value.trim(), kind: $(`[data-wk="${i}"]`).value, pts: Number($(`[data-wp="${i}"]`).value) || 0, on: $(`[data-won="${i}"]`).checked })); };
+    const read = () => { wheelList = wheelList.map((t, i) => ({ label: $(`[data-wl="${i}"]`).value.trim(), text: $(`[data-wt="${i}"]`).value.trim(), kind: $(`[data-wk="${i}"]`).value, pts: Number($(`[data-wp="${i}"]`).value) || 0, secs: Number($(`[data-ws="${i}"]`).value) || 0, on: $(`[data-won="${i}"]`).checked })); };
     $('#wadd').onclick = () => { read(); wheelList.push({ label: '', text: '', kind: 'doe', pts: 200, on: true }); renderWheelEditor(); };
     $$('[data-wdel]').forEach(b => b.onclick = () => { read(); wheelList.splice(Number(b.dataset.wdel), 1); renderWheelEditor(); });
     $('#wback').onclick = () => { wheelList = null; renderList(); };

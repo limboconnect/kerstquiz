@@ -14,7 +14,7 @@
   if (!rkey) { rkey = KQ.uid().replace(/-/g, '').slice(0, 16); localStorage.setItem('kq_rkey', rkey); }
   let rch = null, remoteOn = false, rT = null;
   let reactOff = localStorage.getItem('kq_react_off') === '1';
-  let wheelTasks = KQWheel.DEFAULT.slice();
+  let wheelTasks = KQWheel.DEFAULT.slice(), radTrack = null, wclockI = null;
 
   function blank() {
     return { pin: null, phase: 'setup', players: {}, qi: -1, questions: [], demo: false,
@@ -90,7 +90,7 @@
       players: players().map(p => ({ id: p.id, name: p.name, score: p.score, nick: p.nick || '' })) };
     if (S.phase === 'video' || S.phase === 'suspense') { st.q = publicQ(cur()); }
     if (S.phase === 'lobby') st.prompts = prompts();
-    if (S.phase === 'wheel' && S.wheel) { const w = S.wheel; st.wheel = { step: w.step, pid: w.pid, name: S.players[w.pid]?.name || '', task: w.task, outcome: w.outcome || '', resolved: !!w.resolved }; st.ranks = ranks(); }
+    if (S.phase === 'wheel' && S.wheel) { const w = S.wheel; st.wheel = { step: w.step, pid: w.pid, name: S.players[w.pid]?.name || '', task: w.task, outcome: w.outcome || '', resolved: !!w.resolved, clock: w.clockEnd ? Math.max(0, w.clockEnd - Date.now()) : null, clockDone: !!w.clockDone }; st.ranks = ranks(); }
     if (S.phase === 'intro' || S.phase === 'question') {
       st.q = publicQ(cur());
       st.remaining = S.phase === 'question' ? remMs() : cur().time_limit * 1000;
@@ -845,7 +845,7 @@
       const name = id => S.players[id]?.name || '?';
       rch.send({ type: 'broadcast', event: 'rstate', payload: {
         phase: resumeOffer ? 'setup' : S.phase, paused: !!S.paused, reactOff,
-        wheel: S.phase === 'wheel' && S.wheel ? { step: S.wheel.step, name: S.players[S.wheel.pid]?.name || '', task: S.wheel.task, outcome: S.wheel.outcome || '', resolved: !!S.wheel.resolved } : null,
+        wheel: S.phase === 'wheel' && S.wheel ? { step: S.wheel.step, name: S.players[S.wheel.pid]?.name || '', task: S.wheel.task, outcome: S.wheel.outcome || '', resolved: !!S.wheel.resolved, started: !!S.wheel.clockEnd, clockDone: !!S.wheel.clockDone } : null,
         pids: players().map(p => ({ id: p.id, name: p.name })), bots: bots().length, fame: !!document.getElementById('fame'),
         award: S.phase === 'awards' ? { i: S.awardIdx + 1, n: S.awardOrder.length, name: S.players[S.awardOrder[S.awardIdx]]?.name || '', title: S.awards?.[S.awardOrder[S.awardIdx]]?.title || '' } : null, muted: Sound.isMuted(), musicOff: Sound.isMusicOff(),
         pin: S.pin, qi: S.qi, total: S.questions.length, quizName: S.quizName || '',
@@ -868,7 +868,7 @@
     }
     if (a === 'wheel') return startWheel(quiz || null);
     if (a === 'wheelpick') return wheelPick(quiz);
-    const acts = { wheelOk: () => wheelJudge(true), wheelNo: () => wheelJudge(false), primary, skip, pause: togglePause, mute: toggleMute, music: toggleMusic, reactions: toggleReactions, bots: toggleBots,
+    const acts = { wheelClock: () => wheelClock(), wheelOk: () => wheelJudge(true), wheelNo: () => wheelJudge(false), primary, skip, pause: togglePause, mute: toggleMute, music: toggleMusic, reactions: toggleReactions, bots: toggleBots,
       ok: () => judge(true), wrong: () => judge(false), reveal: () => { if (S.phase === 'question') reveal(); },
       podium: () => { if (!['setup', 'lobby', 'podium', 'awards'].includes(S.phase)) { stopRunning(); S.paused = false; showPause(); podium(); } },
       end: () => { if (S.phase !== 'setup') newGame(); },
@@ -1072,7 +1072,7 @@
       const { data, error } = await sb.storage.from(KQ.cfg.bucket).list('muziek');
       if (error || !data) return;
       data.forEach(f => {
-        if (['lobby', 'vraag', 'podium'].includes(f.name)) {
+        if (['lobby', 'vraag', 'podium', 'rad'].includes(f.name)) {
           t[f.name] = sb.storage.from(KQ.cfg.bucket).getPublicUrl('muziek/' + f.name).data.publicUrl + '?v=' + encodeURIComponent(f.updated_at || '');
         }
       });
@@ -1082,6 +1082,7 @@
         .map(f => sb.storage.from(KQ.cfg.bucket).getPublicUrl('muziek/lobbylijst/' + f.name).data.publicUrl);
       if (own.length) t.lobbyList = !String(t.lobby).startsWith('music/') ? [t.lobby, ...own] : own;
       Sound.setTracks(t);
+      radTrack = t.rad || null;
       musicInfo = Object.keys(t).filter(k => k !== 'lobbyList' && !String(t[k]).startsWith('music/'));
       if (own.length) musicInfo = musicInfo.filter(k => k !== 'lobby').concat(`lobby: ${t.lobbyList.length} nummers`);
     } catch (e) { console.warn(e); }
@@ -1160,7 +1161,7 @@
     const sg = $('#stopgame');
     if (sg) sg.onclick = openStopMenu;
     if (f) f.onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); };
-    $$('[data-act]').forEach(b => b.onclick = () => ({ primary, reveal, podium, newGame, skip, fame: openFame, bots: toggleBots, wheel: () => startWheel(), wheelOk: () => wheelJudge(true), wheelNo: () => wheelJudge(false), judgeOk: () => judge(true), judgeNo: () => judge(false) })[b.dataset.act]());
+    $$('[data-act]').forEach(b => b.onclick = () => ({ primary, reveal, podium, newGame, skip, fame: openFame, bots: toggleBots, wheel: () => startWheel(), wheelClock: () => wheelClock(), wheelOk: () => wheelJudge(true), wheelNo: () => wheelJudge(false), judgeOk: () => judge(true), judgeNo: () => judge(false) })[b.dataset.act]());
     updateLive();
   }
 
@@ -1624,7 +1625,13 @@
         <p class="wtask">${esc(t.text || '')}</p>${t.pts && !['niets', 'tomaat', 'dubbel', 'ruil'].includes(t.kind) ? `<p class="wpts">${sign}${t.pts} punten</p>` : ''}
         ${w.outcome ? `<p class="woutcome">${esc(w.outcome)}</p>` : ''}</div></div>
         ${choose && !w.resolved ? `<p class="hint">${esc(p?.name || '')} kiest op de telefoon…</p><div class="pollnames wpick">${players().filter(x => x.id !== w.pid).map(x => `<button class="pollname" data-wpick="${esc(x.id)}">${av(x.id, 'md')}<span>${esc(x.name)}</span></button>`).join('')}</div>` : ''}`;
-      if (t.kind === 'doe' && !w.resolved) foot = `<span class="count">Gelukt?</span><span class="row"><button class="btn good" data-act="wheelOk">Goed (G)</button><button class="btn bad" data-act="wheelNo">Fout (F)</button></span>`;
+      const secs = Number(t.secs) || 0;
+      if (t.kind === 'doe' && secs && !w.resolved) {
+        const rem = w.clockEnd ? Math.max(0, Math.ceil((w.clockEnd - Date.now()) / 1000)) : secs;
+        body = `<div class="wclockrow">${body}<div class="wclock ${w.clockDone ? 'done' : rem <= 5 && w.clockEnd ? 'low' : ''}" id="wclock"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="rgba(0,0,0,.45)" stroke="#ffffff22" stroke-width="8"/>
+          <circle id="wring" cx="50" cy="50" r="44" fill="none" stroke="#e8b84a" stroke-width="8" stroke-linecap="round" stroke-dasharray="276.5" style="stroke-dashoffset:${w.clockEnd ? 276.5 * (1 - rem / secs) : 0}"/></svg><b>${w.clockDone ? 'Tijd!' : rem}</b></div></div>`;
+      }
+      if (t.kind === 'doe' && !w.resolved) foot = `<span class="count">${secs && !w.clockEnd ? `<button class="btn big" data-act="wheelClock">▶ Start de klok (${secs} s)</button>` : 'Gelukt?'}</span><span class="row"><button class="btn good" data-act="wheelOk">Goed (G)</button><button class="btn bad" data-act="wheelNo">Fout (F)</button></span>`;
       else foot = `<span class="count">Rad van fortuin</span><button class="btn big" data-act="primary" ${w.resolved ? '' : 'disabled'}>Verder</button>`;
     }
     app.innerHTML = `<main class="screen wheel">${topbar('<span class="brand">🎡 Rad van fortuin</span>')}<div class="wheelbody">${body}</div><footer class="tvfoot">${foot}</footer></main>`;
@@ -1671,6 +1678,7 @@
   function wheelJudge(ok) {
     const w = S.wheel;
     if (S.phase !== 'wheel' || !w || w.step !== 'result' || w.resolved || w.task?.kind !== 'doe') return;
+    stopWheelClock();
     w.resolved = true;
     if (ok) { addPts(w.pid, w.task.pts || 0); w.outcome = `Gelukt! +${w.task.pts || 0} punten.`; Sound.correct(); Sound.applause(); }
     else { w.outcome = 'Helaas, geen punten.'; Sound.wrong(); }
@@ -1708,7 +1716,25 @@
       }, 750);
     }, k * 350));
   }
+  function wheelClock() {
+    const w = S.wheel, secs = Number(w?.task?.secs) || 0;
+    if (S.phase !== 'wheel' || !w || w.step !== 'result' || w.resolved || !secs || w.clockEnd) return;
+    w.clockEnd = Date.now() + secs * 1000;
+    Sound.track(radTrack || 'music/vraag.mp3');
+    save(); render(); sendState();
+    clearInterval(wclockI);
+    wclockI = setInterval(() => {
+      if (S.phase !== 'wheel' || S.wheel !== w) return stopWheelClock();
+      const rem = Math.max(0, Math.ceil((w.clockEnd - Date.now()) / 1000));
+      const el = $('#wclock');
+      if (el) { el.querySelector('b').textContent = rem; el.classList.toggle('low', rem <= 5); const ring = $('#wring'); if (ring) ring.style.strokeDashoffset = 276.5 * (1 - rem / secs); }
+      if (rem <= 5 && rem > 0 && rem !== w._lastTick) { w._lastTick = rem; Sound.click(); }
+      if (rem <= 0) { stopWheelClock(); w.clockDone = true; Sound.wrong(); save(); render(); sendState(); }
+    }, 200);
+  }
+  function stopWheelClock() { clearInterval(wclockI); wclockI = null; if (S.phase === 'wheel') Sound.stopLoop(); }
   function wheelDone() {
+    stopWheelClock();
     const w = S.wheel;
     wheelT.forEach(clearTimeout); wheelT = [];
     S.wheel = null;

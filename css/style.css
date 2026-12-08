@@ -689,7 +689,15 @@ body.phase-trailer { background: #000; }
 .rwheel { display: flex; gap: 8px; margin-top: 6px; }
 .rwheel select { flex: 1; min-width: 0; }
 .phone .woutcome { font-size: 1.05em; }
-.wrow { display: grid; grid-template-columns: auto 9em 1fr 13em 5.5em auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.wrow { display: grid; grid-template-columns: auto 9em 1fr 13em 5.5em 4.5em auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
 .wrow input, .wrow select { min-width: 0; width: 100%; }
-@media (max-width: 760px) { .wrow { grid-template-columns: auto 1fr 5.5em auto; } .wrow [data-wt], .wrow select { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .wrow { grid-template-columns: auto 1fr 5em 4.5em auto; } .wrow [data-wt], .wrow select { grid-column: 1 / -1; } }
 p.ok { color: var(--green); }
+
+.wclock { position: relative; width: 22vh; height: 22vh; flex: none; }
+.wclock svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.wclock b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--serif); font-size: 9vh; color: #fff; }
+.wclock.low b { color: #ff8a7a; animation: pulse .6s infinite; }
+.wclock.done b { font-size: 4vh; }
+.wclockrow { display: flex; align-items: center; gap: 3vw; }
+.ptimer.big { font-size: 4em; text-align: center; font-family: var(--serif); color: var(--gold); margin: 10px 0; min-width: 0; }
