@@ -524,6 +524,160 @@ window.KQPacks = (() => {
     dr('Glühwein', 'Gluhwein', 'Bisschopswijn'), dr('Peperkoekhuisje', 'Peperkoeken huisje', 'Snoephuisje'), dr('Drie Koningen', 'Driekoningen', 'Wijzen uit het oosten'),
     dr('Elfstedentocht', 'Elfsteden'), dr('Carnavalsoptocht', 'Optocht', 'Carnaval'), dr('Kerstdiner', 'Diner'), dr('Sneeuwbalgevecht', 'Sneeuwballen')
   ];
+  // ---------- Eten & drinken ----------
+  PACKS['Eten & drinken'] = [
+    img(q('Uit welk land komt de pizza Margherita?', 'Italië', 'Spanje', 'Griekenland', 'Frankrijk'), 'stoofpot'),
+    img(q('Waar wordt guacamole van gemaakt?', 'Avocado', 'Doperwten', 'Komkommer', 'Spinazie'), 'boterham'),
+    img(q('Wat is het hoofdingrediënt van hummus?', 'Kikkererwten', 'Linzen', 'Bruine bonen', 'Doperwten'), 'boterham'),
+    img(q('Uit welk land komt sushi?', 'Japan', 'China', 'Thailand', 'Korea'), 'stoofpot'),
+    img(q('Van welk graan wordt bier meestal gemaakt?', 'Gerst', 'Rijst', 'Maïs', 'Haver'), 'glas'),
+    img(tf('Een tomaat is botanisch gezien een vrucht.', true), 'aardappel'),
+    img(q('Uit welke stad komt de stroopwafel?', 'Gouda', 'Edam', 'Delft', 'Leiden'), 'vlaai'),
+    img(q('Van welke groente wordt zuurkool gemaakt?', 'Witte kool', 'Rode kool', 'Spruitjes', 'Boerenkool'), 'stoofpot'),
+    img(q('Welk fruit zit in een tarte tatin?', 'Appel', 'Peer', 'Kers', 'Pruim'), 'vlaai'),
+    img(num('Bij hoeveel graden Celsius kookt water op zeeniveau?', 100, 0, 200, 0), 'stoofpot'),
+    img(typ('Hoe heet het bekendste Limburgse gebak?', 'Vlaai', 'Limburgse vlaai', 'Vlaaj'), 'vlaai'),
+    img(q('Wat is "zoervleis"?', 'Zuurvlees, een Limburgs stoofgerecht', 'Een zure soep', 'Gepekelde haring', 'Een soort worst'), 'stoofpot'),
+    img(q('Welke noot zit in marsepein?', 'Amandel', 'Hazelnoot', 'Walnoot', 'Pinda'), 'boterham'),
+    img(tf('Witte chocolade bevat cacaoboter.', true), 'boterham'),
+    img(q('In welk land is paella een nationaal gerecht?', 'Spanje', 'Portugal', 'Mexico', 'Italië'), 'stoofpot'),
+    img(q('Wat is wasabi?', 'Een scherpe Japanse wortel', 'Een soort zeewier', 'Gemberpasta', 'Gefermenteerde soja'), 'boterham')
+  ];
+  HARD['Eten & drinken'] = [
+    q('Welk kruid is per kilo het duurste ter wereld?', 'Saffraan', 'Vanille', 'Kardemom', 'Zwarte peper'),
+    q('Van welke plant wordt tequila gemaakt?', 'Blauwe agave', 'Cactus', 'Suikerriet', 'Maïs'),
+    q('Welke kaas hoort in een echte tiramisu?', 'Mascarpone', 'Ricotta', 'Mozzarella', 'Roomkaas'),
+    q('Uit welk land komt Roquefort-kaas?', 'Frankrijk', 'Italië', 'Zwitserland', 'Spanje'),
+    num('In welk jaar werd Coca-Cola uitgevonden?', 1886, 1850, 1950, 3),
+    q('Waar wordt Japanse miso van gemaakt?', 'Gefermenteerde sojabonen', 'Rijstazijn', 'Zeewier', 'Gedroogde vis'),
+    q('Wat is "umami"?', 'De vijfde basissmaak (hartig)', 'Een Japanse saus', 'Een soort rijst', 'Een sushimes'),
+    q('Welk land produceert de meeste koffie ter wereld?', 'Brazilië', 'Colombia', 'Vietnam', 'Ethiopië'),
+    typ('Hoe heet de bekendste rijstsoort voor risotto?', 'Arborio', 'Carnaroli'),
+    q('Wat is "geuze"?', 'Een Belgisch bier op basis van lambiek', 'Een Franse kaas', 'Een Duits brood', 'Een Zwitserse wijn'),
+    q('Van welk dier komt echte kaviaar?', 'Steur', 'Zalm', 'Kabeljauw', 'Haring')
+  ];
+
+  // ---------- Dieren & natuur ----------
+  PACKS['Dieren & natuur'] = [
+    img(q('Hoeveel poten heeft een spin?', '8', '6', '10', '12'), 'kangoeroe'),
+    img(q('Wat is het grootste dier ter wereld?', 'Blauwe vinvis', 'Afrikaanse olifant', 'Walvishaai', 'Giraf'), 'golven'),
+    img(q('Wat is het snelste landdier?', 'Jachtluipaard', 'Leeuw', 'Antilope', 'Paard'), 'kangoeroe'),
+    img(tf('Een walvis is een vis.', false), 'golven'),
+    img(q('Hoe heet een jong van een kangoeroe?', 'Joey', 'Welp', 'Veulen', 'Kalf'), 'kangoeroe'),
+    img(q('Wat eten panda\'s vooral?', 'Bamboe', 'Vis', 'Bessen', 'Insecten'), 'esdoorn'),
+    img(q('Welke vogel kan achteruit vliegen?', 'Kolibrie', 'Mus', 'Zwaluw', 'Specht'), 'esdoorn'),
+    img(q('Hoeveel harten heeft een octopus?', '3', '1', '2', '8'), 'golven'),
+    img(tf('Pinguïns leven op de Noordpool.', false), 'berg'),
+    img(q('Wat is de grootste katachtige ter wereld?', 'Tijger', 'Leeuw', 'Jaguar', 'Luipaard'), 'kangoeroe'),
+    img(q('Welke boom houdt in de winter zijn naalden?', 'Den', 'Eik', 'Beuk', 'Berk'), 'esdoorn'),
+    img(typ('Hoe heet het proces waarbij planten met zonlicht suiker maken?', 'Fotosynthese', 'Fotosynthesis'), 'esdoorn'),
+    img(q('Hoe noem je een groep wolven?', 'Roedel', 'Kudde', 'Zwerm', 'School'), 'berg'),
+    img(q('Waar is een bever bekend om?', 'Dammen bouwen', 'Holen graven in zand', 'Nesten in bomen', 'Winterslaap in grotten'), 'rivier'),
+    img(q('Welk dier heeft de langste nek?', 'Giraf', 'Struisvogel', 'Kameel', 'Lama'), 'kangoeroe'),
+    img(tf('Een vleermuis is een zoogdier.', true), 'maan')
+  ];
+  HARD['Dieren & natuur'] = [
+    q('Welk dier heeft blauw bloed?', 'Octopus', 'Kikker', 'Haai', 'Slang'),
+    q('Uit hoeveel delen bestaat de maag van een koe?', '4', '2', '3', '6'),
+    q('Welk dier heeft de grootste ogen van alle dieren?', 'Kolossale pijlinktvis', 'Blauwe vinvis', 'Struisvogel', 'Oehoe'),
+    q('Hoe lang is een olifant ongeveer drachtig?', 'Bijna 2 jaar', '9 maanden', '1 jaar', '3 jaar'),
+    q('Welk zoogdier legt eieren?', 'Vogelbekdier', 'Mol', 'Egel', 'Bever'),
+    q('Wat is een axolotl?', 'Een salamander', 'Een vis', 'Een hagedis', 'Een kikker'),
+    q('Hoe heet de wetenschap die vogels bestudeert?', 'Ornithologie', 'Entomologie', 'Herpetologie', 'Ichtyologie'),
+    tf('Het skelet van een haai bestaat uit kraakbeen, niet uit bot.', true),
+    q('Welk dier slaapt het langst per dag?', 'Koala', 'Kat', 'Luiaard', 'Leeuw'),
+    q('Welke vogel legt het grootste ei?', 'Struisvogel', 'Emoe', 'Albatros', 'Pinguïn'),
+    q('Wat is het enige zoogdier dat echt kan vliegen?', 'Vleermuis', 'Vliegende eekhoorn', 'Suikereekhoorn', 'Colugo')
+  ];
+
+  // ---------- Taal & spreekwoorden ----------
+  const mk = (begin, ...acc) => ({ ...typ(`Maak het spreekwoord af: "${begin} …"`, ...acc), time_limit: 20 });
+  PACKS['Taal & spreekwoorden'] = [
+    img(mk('Wie A zegt, moet ook', 'B', 'B zeggen'), 'praatwolk'),
+    img(mk('De appel valt niet ver van de', 'boom', 'stam'), 'praatwolk'),
+    img(mk('Oost west, thuis', 'best'), 'huis'),
+    img(mk('Beter één vogel in de hand dan tien in de', 'lucht'), 'praatwolk'),
+    img(mk('Wie het laatst lacht, lacht het', 'best'), 'praatwolk'),
+    img(mk('Geen rook zonder', 'vuur'), 'praatwolk'),
+    img(mk('Wie niet waagt, wie niet', 'wint'), 'praatwolk'),
+    img(mk('Hoge bomen vangen veel', 'wind'), 'esdoorn'),
+    img(mk('Zoals de waard is, vertrouwt hij zijn', 'gasten'), 'praatwolk'),
+    img(q('Wat betekent "met de deur in huis vallen"?', 'Meteen zeggen waar het om gaat', 'Onaangekondigd op bezoek komen', 'Iets kapotmaken', 'Hard binnenkomen'), 'boek'),
+    img(q('Wat betekent "iemand een hart onder de riem steken"?', 'Iemand moed inspreken', 'Iemand verliefd maken', 'Iemand bang maken', 'Iemand bestelen'), 'hart'),
+    img(q('Wat betekent "de kat uit de boom kijken"?', 'Eerst afwachten', 'Iemand helpen', 'Ruzie zoeken', 'Snel beslissen'), 'boek'),
+    img(q('Wat betekent "boter op je hoofd hebben"?', 'Zelf doen wat je een ander verwijt', 'Erg zweten', 'Rijk zijn', 'Goed kunnen koken'), 'boek'),
+    img(q('Wat betekent "door de mand vallen"?', 'Ontmaskerd worden', 'Ontslagen worden', 'Hard vallen', 'Zakken voor een examen'), 'boek'),
+    img(q('Wat betekent "voor spek en bonen meedoen"?', 'Meedoen zonder echt mee te tellen', 'Gratis mee-eten', 'Alles winnen', 'Hard werken'), 'boek')
+  ];
+  HARD['Taal & spreekwoorden'] = [
+    mk('Wie zijn billen brandt, moet op de', 'blaren'),
+    mk('Als het kalf verdronken is, dempt men de', 'put'),
+    { ...typ('Maak het spreekwoord af: "Een ezel stoot zich in het gemeen geen … keer aan dezelfde steen"', 'twee', '2'), time_limit: 20 },
+    mk('Wat de boer niet kent, dat', 'eet hij niet', 'vreet hij niet', 'eet ie niet', 'lust hij niet'),
+    q('Wat betekent "iemand knollen voor citroenen verkopen"?', 'Iemand bedriegen', 'Iemand slecht eten geven', 'Iets duur verkopen', 'Iemand voor de gek houden met een grap'),
+    q('Wat betekent "het onderspit delven"?', 'Verliezen', 'Hard werken', 'Iets verstoppen', 'Een geheim ontdekken'),
+    q('Wat betekent "het hazenpad kiezen"?', 'Vluchten', 'Een kortere weg nemen', 'Snel rijden', 'Jagen'),
+    q('Wat betekent "met de Franse slag"?', 'Slordig en haastig', 'Heel beleefd', 'Met veel geweld', 'Met veel stijl'),
+    q('Wat is een pleonasme?', 'Een overbodige herhaling, zoals "witte sneeuw"', 'Een woord met twee betekenissen', 'Een overdrijving', 'Een klanknabootsing'),
+    typ('Hoe heet een woord dat je van voor naar achter hetzelfde leest, zoals "lepel"?', 'Palindroom', 'Palindroon')
+  ];
+
+  // ---------- Vlaggen ----------
+  const fl = (code, good, ...wrong) => ({ ...q('Van welk land is deze vlag?', good, ...wrong), image_url: 'img/flag/' + code + '.svg', time_limit: 15 });
+  PACKS['Vlaggen'] = [
+    fl('nl', 'Nederland', 'Frankrijk', 'Rusland', 'Duitsland'), fl('be', 'België', 'Duitsland', 'Spanje', 'Roemenië'),
+    fl('de', 'Duitsland', 'België', 'Oostenrijk', 'Spanje'), fl('fr', 'Frankrijk', 'Italië', 'Nederland', 'Rusland'),
+    fl('it', 'Italië', 'Ierland', 'Mexico', 'Frankrijk'), fl('gb', 'Verenigd Koninkrijk', 'Australië', 'Ierland', 'Verenigde Staten'),
+    fl('us', 'Verenigde Staten', 'Liberia', 'Verenigd Koninkrijk', 'Canada'), fl('jp', 'Japan', 'China', 'Zuid-Korea', 'Bangladesh'),
+    fl('se', 'Zweden', 'Noorwegen', 'Finland', 'Denemarken'), fl('dk', 'Denemarken', 'Zwitserland', 'Noorwegen', 'Engeland'),
+    fl('ch', 'Zwitserland', 'Denemarken', 'Oostenrijk', 'Engeland'), fl('es', 'Spanje', 'Portugal', 'Colombia', 'België'),
+    fl('ie', 'Ierland', 'Italië', 'Ivoorkust', 'India'), fl('at', 'Oostenrijk', 'Letland', 'Polen', 'Zwitserland'),
+    fl('gr', 'Griekenland', 'Israël', 'Finland', 'Cyprus'), fl('tr', 'Turkije', 'Tunesië', 'Marokko', 'Pakistan'),
+    fl('cn', 'China', 'Vietnam', 'Rusland', 'Noord-Korea'), fl('pl', 'Polen', 'Oostenrijk', 'Indonesië', 'Japan')
+  ];
+  HARD['Vlaggen'] = [
+    fl('lu', 'Luxemburg', 'Nederland', 'Frankrijk', 'Rusland'), fl('ro', 'Roemenië', 'Moldavië', 'Andorra', 'Mali'),
+    fl('td', 'Tsjaad', 'Mali', 'Guinee', 'Moldavië'), fl('ci', 'Ivoorkust', 'Ierland', 'India', 'Niger'),
+    fl('id', 'Indonesië', 'Polen', 'Japan', 'Oostenrijk'), fl('ee', 'Estland', 'Letland', 'Litouwen', 'Finland'),
+    fl('lt', 'Litouwen', 'Bolivia', 'Ghana', 'Ethiopië'), fl('ng', 'Nigeria', 'Ierland', 'Italië', 'Mexico'),
+    fl('ml', 'Mali', 'Senegal', 'Guinee', 'Kameroen'), fl('co', 'Colombia', 'Ecuador', 'Venezuela', 'Roemenië'),
+    fl('is', 'IJsland', 'Noorwegen', 'Faeröer', 'Finland'), fl('no', 'Noorwegen', 'IJsland', 'Denemarken', 'Finland'),
+    fl('fi', 'Finland', 'Zweden', 'IJsland', 'Estland'), fl('hu', 'Hongarije', 'Italië', 'Bulgarije', 'Iran'),
+    fl('bg', 'Bulgarije', 'Hongarije', 'Litouwen', 'Italië'), fl('ua', 'Oekraïne', 'Zweden', 'Roemenië', 'Kazachstan'),
+    fl('cz', 'Tsjechië', 'Slowakije', 'Polen', 'Filipijnen'), fl('jm', 'Jamaica', 'Zuid-Afrika', 'Tanzania', 'Brazilië')
+  ];
+
+  // ---------- Logo's & merken (in woorden, zonder afbeeldingen van logo's) ----------
+  PACKS["Logo's & merken"] = [
+    img(q('Welk merk heeft een appel met een hap eruit als logo?', 'Apple', 'BlackBerry', 'Samsung', 'Microsoft'), 'smartphone'),
+    img(q('Welk automerk heeft een steigerend paard in het logo?', 'Ferrari', 'Lamborghini', 'BMW', 'Audi'), 'racewagen'),
+    img(q('Welk sportmerk heeft een "swoosh" als logo?', 'Nike', 'Adidas', 'Puma', 'Reebok'), 'schoen'),
+    img(q('Welk automerk heeft vier ringen in het logo?', 'Audi', 'Volkswagen', 'Opel', 'Toyota'), 'racewagen'),
+    img(q('Welk dier staat in het logo van Lamborghini?', 'Stier', 'Paard', 'Leeuw', 'Adelaar'), 'racewagen'),
+    img(q('Welke figuur staat in het logo van Starbucks?', 'Een zeemeermin', 'Een koffieboon', 'Een ster', 'Een kroon'), 'glas'),
+    img(q('Welk Zweeds meubelmerk heeft een blauw-geel logo?', 'IKEA', 'H&M', 'Volvo', 'Spotify'), 'huis'),
+    img(q('Welk automerk heeft een leeuw in het logo?', 'Peugeot', 'Renault', 'Citroën', 'Fiat'), 'racewagen'),
+    img(q('Welk sportmerk staat bekend om drie strepen?', 'Adidas', 'Nike', 'Puma', 'Asics'), 'schoen'),
+    img(q('Welk dier staat in het logo van Puma?', 'Een poema', 'Een tijger', 'Een panter', 'Een leeuw'), 'schoen'),
+    img(q('Welke bank heeft een oranje leeuw in het logo?', 'ING', 'Rabobank', 'ABN AMRO', 'SNS'), 'euro'),
+    img(q('Welk oliebedrijf heeft een schelp als logo?', 'Shell', 'BP', 'Esso', 'Total'), 'golven'),
+    img(q('Welk Nederlands bedrijf begon in 1891 in Eindhoven met gloeilampen?', 'Philips', 'ASML', 'DAF', 'Heineken'), 'lamp'),
+    img(q('Welke kleur heeft het logo van McDonald\'s?', 'Geel op rood', 'Blauw op wit', 'Groen op wit', 'Zwart op geel'), 'boterham'),
+    img(q('Welk merk speelgoedblokjes komt uit Denemarken?', 'LEGO', 'Playmobil', 'K\'NEX', 'Mega Bloks'), 'huis')
+  ];
+  HARD["Logo's & merken"] = [
+    q('Welk automerk heeft de drietand van Neptunus in het logo?', 'Maserati', 'Alfa Romeo', 'Lancia', 'Ferrari'),
+    q('Welk automerk heeft een slang die een mens opeet in het logo?', 'Alfa Romeo', 'Fiat', 'Lancia', 'Seat'),
+    q('Waar staat BMW voor?', 'Bayerische Motoren Werke', 'Berliner Motor Wagen', 'Bayerische Maschinen Werke', 'Bremer Motoren Werke'),
+    q('Welke sterrengroep staat in het logo van Subaru?', 'De Pleiaden (Zevengesternte)', 'De Grote Beer', 'Orion', 'Cassiopeia'),
+    q('Uit welk land komt Nokia?', 'Finland', 'Zweden', 'Japan', 'Duitsland'),
+    q('Waar staat IKEA voor?', 'Ingvar Kamprad, Elmtaryd, Agunnaryd', 'Internationale Keuken- en Accessoire', 'Ingvar Kamprad Eigen Ateliers', 'Interieur Kwaliteit Europa Amsterdam'),
+    q('Hoe heet het mannetje van bandenmerk Michelin?', 'Bibendum', 'Bubbel', 'Michou', 'Bertrand'),
+    q('Waar komt de naam LEGO vandaan?', 'Van het Deense "leg godt": speel goed', 'Van "Lego" in het Latijn: ik bouw', 'Van de oprichter Leo Gold', 'Van "legging blocks"'),
+    q('Wat betekent het driepuntige sterretje van Mercedes-Benz?', 'Motoren voor land, water en lucht', 'Drie oprichters', 'Drie fabrieken', 'Drie Duitse steden'),
+    q('Welk Japans automerk betekent letterlijk "drie diamanten"?', 'Mitsubishi', 'Mazda', 'Honda', 'Nissan')
+  ];
+
   // muziek, series en films: moeilijkere vragen bij dezelfde fragmenten
   HARD['Muziek (YouTube)'] = SONGS.filter(x => x[2]).map(([artist, song, year, id]) => ({ ...num(`In welk jaar precies kwam "${song}" van ${artist} uit?`, year, 1950, 2020, 0), video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 40, video_end: 60, media_type: 'audio' }));
   HARD['Jaren 80 muziek (YouTube)'] = SONGS80.filter(x => x[2]).map(([artist, song, year, id]) => ({ ...num(`In welk jaar precies kwam "${song}" van ${artist} uit?`, year, 1978, 1992, 0), video_url: 'https://www.youtube.com/watch?v=' + id, video_start: 40, video_end: 60, media_type: 'audio' }));
