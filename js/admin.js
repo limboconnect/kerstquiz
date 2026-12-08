@@ -172,7 +172,7 @@
         quizId = null; localStorage.removeItem('kq_admin_quiz'); loadList();
       };
     }
-    $('#packs').onclick = renderPacks;
+    $('#packs').onclick = () => renderPacks();
     $('#delall') && ($('#delall').onclick = renderDeleteAll);
     $('#wiz').onclick = () => KQWizard.open(app, {
       startPos: list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0, quizId: multi ? quizId : null,
