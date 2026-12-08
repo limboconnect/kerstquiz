@@ -175,7 +175,7 @@
       };
     }
     $('#packs').onclick = () => renderPacks();
-    $('#delall') && ($('#delall').onclick = renderDeleteAll);
+    $('#delall') && ($('#delall').onclick = () => renderDeleteAll());
     $('#wiz').onclick = () => KQWizard.open(app, {
       startPos: list.length ? Math.max(...list.map(x => x.position || 0)) + 1 : 0, quizId: multi ? quizId : null,
       onDone: () => loadList(), onCancel: () => renderList()
@@ -525,7 +525,7 @@
         <p>Hiermee verwijder je <b>alle ${list.length} vragen</b>. Dit kan niet ongedaan worden gemaakt.</p>
         <p class="muted small">Tip: klik eerst op <b>Exporteren</b> in het overzicht, dan heb je een reservekopie die je later weer kunt importeren.</p>
         ${ownFiles.length ? `<label class="chk"><input type="checkbox" id="delfiles" checked> Ook de ${ownFiles.length} geüploade foto's, muziek en filmpjes verwijderen</label>` : ''}
-        <label>Typ <b>WISSEN</b> om te bevestigen<input id="delword" autocomplete="off"></label>
+        <label><span>Typ <b>WISSEN</b> om te bevestigen</span><input id="delword" autocomplete="off"></label>
         ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
         <div class="row wrap"><button class="btn big danger-fill" id="delgo">Alles verwijderen</button><button class="btn ghost" id="delcancel">Annuleren</button></div>
         <p id="delstat" class="muted small"></p>
