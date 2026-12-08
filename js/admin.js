@@ -123,6 +123,11 @@
         <button class="btn ghost" id="wheeledit">Opdrachten bewerken</button>
       </section>
       <section class="card">
+        <h2>🎙️ Quizmaster-uitspraken</h2>
+        <p class="muted small">Neem je eigen kreten op, met galm of echo. Tijdens het spel staan ze als knoppen onder 🎙️ Stem op je afstandsbediening.</p>
+        <button class="btn ghost" id="stemedit">Uitspraken opnemen</button>
+      </section>
+      <section class="card">
         <h2>Hall of fame</h2>
         ${games == null ? '<p class="muted small">Voer het laatste stuk van <b>setup.sql</b> uit om gespeelde spellen te bewaren.</p>'
           : games.length ? `<p class="muted small">Elk spel dat tot het podium komt, wordt hier bewaard. Proefspelletjes kun je weghalen.</p>
@@ -193,6 +198,7 @@
     });
     $$('[data-down]').forEach(b => b.onclick = () => move(Number(b.dataset.down), 1));
     $('#wheeledit').onclick = () => renderWheelEditor();
+    $('#stemedit').onclick = () => renderStem();
     $$('[data-gdel]').forEach(b => b.onclick = async () => {
       if (!confirm('Dit spel uit de hall of fame verwijderen?')) return;
       const { error } = await sb.from('games').delete().eq('id', b.dataset.gdel);
@@ -590,6 +596,106 @@
       wheelList = list;
       renderWheelEditor(error ? 'Opslaan mislukt: ' + error.message : 'Opgeslagen. Ververs de tv-pagina om de nieuwe lijst te gebruiken.');
     };
+  }
+
+  // ---------- Quizmaster-uitspraken opnemen ----------
+  let stemList = null, rec = null, take = null;
+  function stopRec() { if (rec && rec.mr.state !== 'inactive') rec.mr.stop(); }
+  async function renderStem(msg = '') {
+    if (!stemList) stemList = await KQStem.load(sb, cfg.bucket);
+    const FX = KQStem.FX;
+    const fxSel = (name, val) => `<select ${name} aria-label="Effect">${Object.entries(FX).map(([k, v]) => `<option value="${k}" ${val === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+    app.innerHTML = `<main class="admin narrow">
+      <h1 class="title">🎙️ Quizmaster-uitspraken</h1>
+      <section class="card">
+        <h2>Nieuwe opname</h2>
+        <p class="muted small">Druk op opnemen, zeg je zin en druk op stop (maximaal 20 seconden). Luister terug met het effect en sla op. Tip: houd de telefoon of laptop zo'n 20 cm van je mond.</p>
+        <div class="row wrap">
+          <button class="btn big ${rec ? 'bad' : ''}" id="srec">${rec ? '■ Stop' : '● Opnemen'}</button>
+          <span id="stime" class="muted">${rec ? 'Bezig…' : take ? `Opname van ${take.sec.toFixed(1)} s` : ''}</span>
+          <label class="btn ghost sm filebtn">Of bestand kiezen<input type="file" accept="audio/*" id="sfile" hidden></label>
+        </div>
+        ${take ? `<div class="grid3 stemnew">
+          <label>Naam van de knop<input id="slabel" maxlength="30" placeholder="Bijv. Is dat je eindantwoord?" value="${esc(take.label || '')}"></label>
+          <label>Effect${fxSel('id="sfx"', take.fx || 'galm')}</label>
+        </div>
+        <div class="row wrap"><button class="btn ghost" id="splay">▶ Beluisteren</button><button class="btn big" id="ssave">Opslaan</button><button class="btn ghost" id="sdiscard">Weggooien</button></div>` : ''}
+      </section>
+      <section class="card">
+        <h2>Jouw uitspraken (${stemList.length})</h2>
+        ${stemList.length ? `<ul class="stemlist">${stemList.map((c, i) => `<li>
+          <input data-sl="${i}" value="${esc(c.label)}" maxlength="30" aria-label="Naam">
+          ${fxSel(`data-sf="${i}"`, c.fx)}
+          <button class="btn ghost sm" data-sp="${i}" aria-label="Beluisteren">▶</button>
+          <button class="btn ghost sm" data-su="${i}" ${i ? '' : 'disabled'} aria-label="Omhoog">↑</button>
+          <button class="btn ghost sm danger" data-sd="${i}" aria-label="Verwijderen">✕</button></li>`).join('')}</ul>
+          <button class="btn" id="slistsave">Wijzigingen opslaan</button>` : '<p class="muted">Nog niets opgenomen.</p>'}
+      </section>
+      ${msg ? `<p class="${/^(Opgeslagen|Verwijderd)/.test(msg) ? 'ok' : 'warn'}">${esc(msg)}</p>` : ''}
+      <button class="btn ghost" id="sback">Terug</button>
+    </main>`;
+    const readTake = () => { if (take && $('#slabel')) { take.label = $('#slabel').value.trim(); take.fx = $('#sfx').value; } };
+    const readList = () => { stemList.forEach((c, i) => { c.label = $(`[data-sl="${i}"]`).value.trim() || c.label; c.fx = $(`[data-sf="${i}"]`).value; }); };
+    $('#sback').onclick = () => { stopRec(); stemList = null; take = null; renderList(); };
+    $('#srec').onclick = async () => {
+      if (rec) return stopRec();
+      readTake();
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+        const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'].find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+        const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+        const chunks = [], t0 = Date.now();
+        mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+        mr.onstop = () => {
+          stream.getTracks().forEach(t => t.stop());
+          clearInterval(rec?.iv); clearTimeout(rec?.max);
+          const blob = new Blob(chunks, { type: mr.mimeType || type || 'audio/webm' });
+          rec = null;
+          take = { blob, url: URL.createObjectURL(blob), sec: (Date.now() - t0) / 1000, label: take?.label || '', fx: take?.fx || 'galm' };
+          renderStem();
+        };
+        mr.start();
+        rec = { mr, iv: setInterval(() => { const el = $('#stime'); if (el) el.textContent = `Opnemen… ${((Date.now() - t0) / 1000).toFixed(0)} s`; }, 250), max: setTimeout(stopRec, 20000) };
+        renderStem();
+      } catch (e) { rec = null; renderStem('Microfoon niet beschikbaar: geef de browser toestemming voor de microfoon. (' + e.message + ')'); }
+    };
+    $('#sfile').onchange = e => {
+      const f = e.target.files[0]; if (!f) return;
+      if (f.size > 5 * 1024 * 1024) return renderStem('Dit bestand is te groot (max. 5 MB).');
+      readTake();
+      take = { blob: f, url: URL.createObjectURL(f), sec: 0, label: take?.label || f.name.replace(/\.[^.]+$/, '').slice(0, 30), fx: take?.fx || 'galm' };
+      renderStem();
+    };
+    if (take) {
+      $('#splay').onclick = () => { readTake(); Sound.init(); Sound.voice(take.url, take.fx).catch(() => renderStem('Afspelen mislukt.')); };
+      $('#sdiscard').onclick = () => { take = null; renderStem(); };
+      $('#ssave').onclick = async () => {
+        readTake();
+        if (!take.label) return renderStem('Geef de knop een naam.');
+        $('#ssave').disabled = true;
+        const ext = /mp4|m4a|aac/.test(take.blob.type) ? 'm4a' : /ogg/.test(take.blob.type) ? 'ogg' : /mpeg|mp3/.test(take.blob.type) ? 'mp3' : /wav/.test(take.blob.type) ? 'wav' : 'webm';
+        const id = Date.now().toString(36), file = `muziek/stem/${id}.${ext}`;
+        const up = await sb.storage.from(cfg.bucket).upload(file, take.blob, { contentType: take.blob.type || 'audio/webm', cacheControl: '3600' });
+        if (up.error) return renderStem('Uploaden mislukt: ' + up.error.message);
+        stemList.push({ id, label: take.label, fx: take.fx, file });
+        const { error } = await KQStem.save(sb, cfg.bucket, stemList);
+        take = null;
+        renderStem(error ? 'Lijst opslaan mislukt: ' + error.message : 'Opgeslagen! Staat nu op je afstandsbediening.');
+      };
+    }
+    $$('[data-sp]').forEach(b => b.onclick = () => { readList(); const c = stemList[b.dataset.sp]; Sound.init(); Sound.voice(KQStem.url(sb, cfg.bucket, c), c.fx).catch(() => renderStem('Afspelen mislukt.')); });
+    $$('[data-su]').forEach(b => b.onclick = () => { readList(); const i = Number(b.dataset.su); [stemList[i - 1], stemList[i]] = [stemList[i], stemList[i - 1]]; renderStem('Volgorde aangepast. Klik op Wijzigingen opslaan.'); });
+    $$('[data-sd]').forEach(b => b.onclick = async () => {
+      readList();
+      const c = stemList[b.dataset.sd];
+      if (!confirm(`"${c.label}" verwijderen?`)) return;
+      await sb.storage.from(cfg.bucket).remove([c.file]);
+      stemList = stemList.filter(x => x !== c);
+      const { error } = await KQStem.save(sb, cfg.bucket, stemList);
+      renderStem(error ? 'Opslaan mislukt: ' + error.message : 'Verwijderd.');
+    });
+    const ls = $('#slistsave');
+    if (ls) ls.onclick = async () => { readList(); const { error } = await KQStem.save(sb, cfg.bucket, stemList); renderStem(error ? 'Opslaan mislukt: ' + error.message : 'Opgeslagen.'); };
   }
 
   function renderPacks(msg = '') {

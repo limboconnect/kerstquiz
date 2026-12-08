@@ -340,6 +340,57 @@ window.Sound = (() => {
     fanfare
   };
 
+  // ---------- Quizmaster-stem: eigen opname met galm, echo of megafoon ----------
+  const voiceCache = {};
+  let duckT = null, voiceSrc = null;
+  function duck(sec) {
+    if (!ctx) return;
+    clearTimeout(duckT);
+    if (audioEl) { const a = audioEl; a.volume = Math.min(a.volume, (a._target || 0.6) * 0.2); duckT = setTimeout(() => { if (audioEl === a && !muted) a.volume = a._target || 0.6; }, sec * 1000); }
+    if (master && !muted) { const t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(VOL * 0.2, t, 0.05); master.gain.setTargetAtTime(VOL, t + sec, 0.3); }
+  }
+  async function voice(url, fxName = 'galm') {
+    if (!init() || !url) return 0;
+    let buf = voiceCache[url];
+    if (!buf) {
+      const ab = await (await fetch(url)).arrayBuffer();
+      buf = await new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej));
+      voiceCache[url] = buf;
+    }
+    if (voiceSrc) { try { voiceSrc.stop(); } catch (e) { } }
+    const src = ctx.createBufferSource(); src.buffer = buf; voiceSrc = src;
+    const outG = ctx.createGain(); outG.gain.value = 1.3; outG.connect(sfxBus);
+    let tail = 0, head = src;
+    if (fxName === 'megafoon') {
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 600;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200;
+      const ws = ctx.createWaveShaper(); const n = 1024, curve = new Float32Array(n);
+      for (let i = 0; i < n; i++) { const x = i * 2 / n - 1; curve[i] = Math.tanh(x * 4); }
+      ws.curve = curve;
+      src.connect(hp); hp.connect(ws); ws.connect(lp); head = lp; outG.gain.value = 0.9;
+    }
+    const dryG = ctx.createGain(); dryG.gain.value = fxName === 'stadion' ? 0.75 : 1;
+    head.connect(dryG); dryG.connect(outG);
+    if (fxName === 'galm' || fxName === 'stadion') {
+      const big = fxName === 'stadion';
+      const cv = ctx.createConvolver(); cv.buffer = makeImpulse(big ? 4.2 : 2.6, big ? 1.8 : 2.6);
+      const wg = ctx.createGain(); wg.gain.value = big ? 0.85 : 0.6;
+      head.connect(cv); cv.connect(wg); wg.connect(outG);
+      tail = big ? 4 : 2.5;
+    }
+    if (fxName === 'echo' || fxName === 'stadion') {
+      const d = ctx.createDelay(2); d.delayTime.value = fxName === 'stadion' ? 0.45 : 0.35;
+      const fb = ctx.createGain(); fb.gain.value = 0.42;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
+      const eg = ctx.createGain(); eg.gain.value = 0.65;
+      head.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(eg); eg.connect(outG);
+      tail = Math.max(tail, 3);
+    }
+    duck(buf.duration + tail * 0.6);
+    src.start();
+    return buf.duration + tail;
+  }
+
   let clockSrc = null;
   function stopClock() { if (clockSrc) { try { clockSrc.stop(); } catch (e) { } clockSrc = null; } }
 
@@ -353,5 +404,5 @@ window.Sound = (() => {
   function setTracks(t) { tracks = t || {}; }
 
   function setMusicOff(m) { musicOff = m; localStorage.setItem('kq_music_off', m ? '1' : '0'); if (m) stopLoop(); }
-  return { init, preload, lobby, question, track, stopLoop, setMuted, setTracks, setMusicOff, isMusicOff: () => musicOff, isMuted: () => muted, ...fx };
+  return { init, preload, voice, sfx: (k, o) => playBuf(k, o || { vol: 1 }), lobby, question, track, stopLoop, setMuted, setTracks, setMusicOff, isMusicOff: () => musicOff, isMuted: () => muted, ...fx };
 })();

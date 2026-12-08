@@ -14,7 +14,8 @@
   if (!rkey) { rkey = KQ.uid().replace(/-/g, '').slice(0, 16); localStorage.setItem('kq_rkey', rkey); }
   let rch = null, remoteOn = false, rT = null;
   let reactOff = localStorage.getItem('kq_react_off') === '1';
-  let selfies = {}; // selfie-foto's alleen in het geheugen, nooit opgeslagen
+  let selfies = {};
+  let stemList = []; // selfie-foto's alleen in het geheugen, nooit opgeslagen
   let wheelTasks = KQWheel.DEFAULT.slice(), radTrack = null, radList = [], radLast = null, wclockI = null;
 
   function blank() {
@@ -994,6 +995,7 @@
         pids: players().map(p => ({ id: p.id, name: p.name })), bots: bots().length, fame: !!document.getElementById('fame'),
         award: S.phase === 'awards' ? { i: S.awardIdx + 1, n: S.awardOrder.length, name: S.players[S.awardOrder[S.awardIdx]]?.name || '', title: S.awards?.[S.awardOrder[S.awardIdx]]?.title || '' } : null, muted: Sound.isMuted(), musicOff: Sound.isMusicOff(),
         pin: S.pin, qi: S.qi, total: S.questions.length, quizName: S.quizName || '',
+        clips: stemList.map(c => ({ id: c.id, label: c.label, fx: c.fx })),
         quizzes: S.phase === 'setup' || resumeOffer ? quizList : null, quiz: tvQuiz,
         players: players().map(p => ({ name: p.name, score: p.score || 0, online: isOn(p.id), answered: !!S.answers[p.id], said: saidCount(p.id) })), nPrompts: prompts().length,
         q: q ? { type: q.type, text: q.text, round: q.round || '', answer: answerText(q), image_url: q.image_url || null } : null,
@@ -1003,7 +1005,30 @@
       } });
     }, 60);
   }
-  async function onCmd({ a, quiz }) {
+  // ---------- Quizmaster-soundboard ----------
+  async function loadStem() { stemList = await KQStem.load(sb, KQ.cfg.bucket); sendRemote(); }
+  async function say(id) {
+    Sound.init();
+    const sfx = { applause: () => Sound.applause(), drumroll: () => Sound.drumroll(2.6), wrong: () => Sound.wrong(), correct: () => Sound.correct(),
+      tada: () => Sound.reveal(), wow: () => Sound.wow(), hohoho: () => Sound.hohoho(), fireworks: () => Sound.sfx('vuurwerk') };
+    if (sfx[id]) return sfx[id]();
+    let c = stemList.find(x => x.id === id);
+    if (!c) { await loadStem(); c = stemList.find(x => x.id === id); }
+    if (!c) return;
+    try {
+      const sec = await Sound.voice(KQStem.url(sb, KQ.cfg.bucket, c), c.fx || 'galm');
+      micBadge(sec);
+    } catch (e) { console.warn('Uitspraak afspelen mislukt', e); }
+  }
+  function micBadge(sec) {
+    let d = document.getElementById('micbadge');
+    if (!d) { d = document.createElement('div'); d.id = 'micbadge'; d.className = 'micbadge'; d.innerHTML = '<span>🎙️</span>'; document.body.appendChild(d); }
+    d.classList.add('on');
+    clearTimeout(d._t); d._t = setTimeout(() => d.classList.remove('on'), Math.max(1.5, sec * 0.8) * 1000);
+  }
+  async function onCmd({ a, quiz, clip }) {
+    if (a === 'say') return say(clip);
+    if (a === 'stemlist') return loadStem();
     if (a === 'choose' || a === 'start') {
       if (S.phase !== 'setup' && !resumeOffer) return;
       if (quiz && quizList.find(z => z.id === quiz)) { tvQuiz = quiz; localStorage.setItem('kq_tv_quiz', quiz); }
@@ -1250,6 +1275,7 @@
       if (own.length) t.lobbyList = !String(t.lobby).startsWith('music/') ? [t.lobby, ...own] : own;
       Sound.setTracks(t);
       radTrack = t.rad || null;
+      loadStem();
       // meerdere aftelnummers voor het rad (map muziek/radlijst)
       const rl = await sb.storage.from(KQ.cfg.bucket).list('muziek/radlijst', { limit: 100 });
       radList = (rl.data || []).filter(f => f.id && /\.(mp3|m4a|aac|ogg|wav)$/i.test(f.name))

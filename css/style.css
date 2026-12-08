@@ -785,3 +785,22 @@ p.dword { font-size: 2.4em; font-weight: 800; margin: .2em 0; }
 .pvote.many { grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .pvote.many .pvbtn b { width: 1.5em; height: 1.5em; font-size: 1em; }
 .pvote.many .pvbtn span { font-size: .72em; padding: 4px; }
+
+/* ---------- Quizmaster-soundboard ---------- */
+.stemlist { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.stemlist li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.stemlist li input { flex: 1; min-width: 10em; }
+.stemnew { margin: 12px 0; }
+.rt .rtemoji { font-size: 20px; line-height: 22px; }
+.sboard .card { max-height: 86dvh; overflow: auto; }
+.sbgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+.sbbtn { border: 0; border-radius: 14px; padding: 14px 10px; font-weight: 700; font-size: 1em; background: rgba(255,255,255,.1); color: var(--text); cursor: pointer; min-height: 56px; }
+.sbbtn.own { background: var(--gold); color: #1b140a; }
+.sbbtn.tap { animation: rtap .3s; }
+.micbadge { position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%) scale(.6); opacity: 0; z-index: 20; pointer-events: none;
+  width: 5.5em; height: 5.5em; border-radius: 50%; background: radial-gradient(circle, #f5d77a, #e8b84a); display: flex; align-items: center; justify-content: center;
+  font-size: clamp(16px, 1.4vw, 28px); box-shadow: 0 0 0 0 rgba(232,184,74,.6); transition: opacity .3s, transform .3s; }
+.micbadge span { font-size: 2.6em; }
+.micbadge.on { opacity: 1; transform: translateX(-50%) scale(1); animation: micpulse 1s infinite; }
+@keyframes micpulse { 0% { box-shadow: 0 0 0 0 rgba(232,184,74,.6); } 100% { box-shadow: 0 0 0 30px rgba(232,184,74,0); } }
+.rtools { grid-template-columns: repeat(6, 1fr); gap: 4px; }

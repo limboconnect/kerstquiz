@@ -4,7 +4,7 @@
   const app = $('#app');
   let key = (new URLSearchParams(location.search).get('k') || localStorage.getItem('kq_remote_key') || '').replace(/[^a-z0-9]/gi, '');
   if (key) localStorage.setItem('kq_remote_key', key);
-  let ch = null, st = null, seenAt = 0, gotAt = 0, lastHtml = '', confirmStop = false, wl = null;
+  let ch = null, st = null, seenAt = 0, gotAt = 0, lastHtml = '', confirmStop = false, wl = null, board = false;
 
   const ICON = {
     pause: '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
@@ -116,13 +116,19 @@
       <button class="rt ${s.musicOff ? 'off' : ''}" data-c="music">${ICON.music}<span>Muziek ${s.musicOff ? 'uit' : 'aan'}</span></button>
       <button class="rt ${s.reactOff ? 'off' : ''}" data-c="reactions">${ICON.react}<span>Reacties ${s.reactOff ? 'uit' : 'aan'}</span></button>
       <button class="rt ${s.muted ? 'off' : ''}" data-c="mute">${ICON.sound}<span>Geluid ${s.muted ? 'uit' : 'aan'}</span></button>
+      <button class="rt ${board ? 'on' : ''}" id="rboard"><span class="rtemoji" aria-hidden="true">🎙️</span><span>Stem</span></button>
       <button class="rt" id="rstop">${ICON.stop}<span>Stoppen</span></button></nav>`;
+    const sb2 = board ? `<div class="modal sboard"><div class="card"><div class="row between"><h2>🎙️ Soundboard</h2><button class="btn ghost sm" id="rbclose">Sluiten</button></div>
+        ${(s.clips || []).length ? `<div class="sbgrid">${s.clips.map(c => `<button class="sbbtn own" data-say="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>`
+          : '<p class="muted small">Nog geen eigen uitspraken. Neem ze op in Beheer → 🎙️ Quizmaster-uitspraken.</p>'}
+        <p class="muted small">Effecten</p>
+        <div class="sbgrid">${KQStem.SFX.map(([k, l]) => `<button class="sbbtn" data-say="${k}">${esc(l)}</button>`).join('')}</div></div></div>` : '';
     const sheet = confirmStop ? `<div class="modal"><div class="card"><h2>Spel stoppen?</h2><div class="stack">
         ${!['lobby', 'podium', 'awards'].includes(s.phase) ? '<button class="btn" data-c="podium">Direct naar de uitslag</button>' : ''}
         <button class="btn ghost danger" data-c="end">Spel beëindigen</button>
         <button class="btn ghost" id="rcancel">Doorgaan</button></div></div></div>` : '';
     set(`<header class="pbar"><span class="pname">Quizmaster</span><span class="rstat"><i class="dot ${tvOk ? 'ok' : 'bad'}"></i>${tvOk ? esc(PH[s.phase] || '') : 'tv niet bereikbaar'}${s.paused ? ' · pauze' : ''}</span></header>
-      <main class="pmain rmain">${main}</main>${tools}${sheet}`);
+      <main class="pmain rmain">${main}</main>${tools}${sheet}${sb2}`);
   }
   let wheelSel = '';
   function wheelCtl(s) {
@@ -148,6 +154,11 @@
     const rw = $('#rwheel');
     if (rw) { rw.onclick = () => { cmd('wheel', { quiz: $('#rwp').value || null }); wheelSel = ''; }; $('#rwp').onchange = e => { wheelSel = e.target.value; }; }
     $$('[data-wp]').forEach(b => b.onclick = () => cmd('wheelpick', { quiz: b.dataset.wp }));
+    const rb = $('#rboard');
+    if (rb) rb.onclick = () => { board = !board; if (board) cmd('stemlist'); render(); };
+    const rbc = $('#rbclose');
+    if (rbc) rbc.onclick = () => { board = false; render(); };
+    $$('[data-say]').forEach(b => b.onclick = () => { cmd('say', { clip: b.dataset.say }); b.classList.remove('tap'); void b.offsetWidth; b.classList.add('tap'); });
     const rs = $('#rstop');
     if (rs) rs.onclick = () => { confirmStop = true; render(); };
     const rc = $('#rcancel');

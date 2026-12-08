@@ -159,3 +159,8 @@ Bij het antwoord of de tussenstand staat de knop **🎡 Draai het rad** (ook op 
 - **Tekenen**: een willekeurige speler (iedereen om de beurt) krijgt een woord op zijn telefoon en tekent het. De tekening verschijnt live op de tv en op de telefoons; de rest typt wat het is. Foute gokken zweven over de tv, "Bijna!" bij een gok die er dichtbij zit. Raden tot 1000 punten (sneller = meer), tekenaar 250 per goede rader.
 - **Selfie-opdracht**: iedereen maakt een foto bij de opdracht, daarna stemt iedereen (niet op zichzelf) op de leukste. 250 punten per stem. Foto's gaan alleen via het live-kanaal naar de tv en worden nergens opgeslagen.
 - Pakketten: "Tekenen" (makkelijk + moeilijk) en "Selfie-opdrachten".
+
+## Quizmaster-soundboard
+- Beheer → 🎙️ Quizmaster-uitspraken: neem korte zinnen op met de microfoon (of kies een bestand) en kies een effect: galm, echo, stadion (galm + echo), megafoon of geen.
+- Opnames staan in Storage `muziek/stem/`, de lijst in `config/stem.json`. Het effect wordt pas op de tv toegevoegd, dus je kunt het later nog wijzigen.
+- Op de afstandsbediening onder 🎙️ Stem: je eigen uitspraken plus vaste effectgeluiden. De muziek gaat even zachter tijdens een uitspraak.
